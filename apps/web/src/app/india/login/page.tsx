@@ -4,6 +4,7 @@ import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, CheckCircle2, Lock, Mail, User } from 'lucide-react';
 import { createClient } from '../../../lib/supabase/client';
+import { PaperForgeMark } from '../../../components/brand/PaperForgeMark';
 
 function resolveSafeIndiaRedirect(raw: string | null): string {
   if (!raw || (raw !== '/india' && !raw.startsWith('/india/')) || raw.startsWith('/india/login')) {
@@ -97,12 +98,13 @@ function IndiaLoginForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafaf8] text-[#111827] flex flex-col justify-between px-4 py-8 sm:py-12">
-      <header className="w-full max-w-md mx-auto flex items-center justify-between pb-6 border-b border-[#e5e7eb]">
-        <span className="text-base font-semibold tracking-tight text-[#111827]">
-          PaperForge India
+    <div className="min-h-screen bg-[#F7F6F2] text-[#18181B] flex flex-col justify-between px-4 py-8 sm:py-12">
+      <header className="w-full max-w-md mx-auto flex items-center justify-between pb-5 border-b border-[#E5E2DA]">
+        <span className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-[#18181B]">
+          <PaperForgeMark size={26} />
+          <span>PaperForge</span>
         </span>
-        <span className="text-xs font-medium text-[#4b5563]">CTET Practice Desk</span>
+        <span className="text-xs font-medium text-[#52525B]">CBSE CTET Practice</span>
       </header>
 
       <main className="w-full max-w-md mx-auto my-8 bg-[#ffffff] border border-[#e5e7eb] rounded-lg p-6 sm:p-8 shadow-sm space-y-6">

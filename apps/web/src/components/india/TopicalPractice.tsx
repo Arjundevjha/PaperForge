@@ -81,6 +81,7 @@ export function TopicalPractice() {
   // Active Instant Feedback drill state
   const [drill, setDrill] = useState<ActiveDrillState | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [pendingOption, setPendingOption] = useState<McqOptionKey | null>(null);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [savingOption, setSavingOption] = useState(false);
   const [savingTag, setSavingTag] = useState<MistakeTag | null>(null);
@@ -387,6 +388,7 @@ export function TopicalPractice() {
     if (!drill) return;
     if (index < 0 || index >= drill.responses.length) return;
     setCurrentIndex(index);
+    setPendingOption(null);
     questionShownAtRef.current = Date.now();
   };
 
@@ -465,9 +467,9 @@ export function TopicalPractice() {
         </div>
 
         {/* Thin progress rule */}
-        <div className="w-full h-1.5 rounded-full bg-[#e5e7eb] overflow-hidden">
+        <div className="w-full h-1.5 rounded-full bg-[#ECEAE2] overflow-hidden">
           <div
-            className="h-full bg-[#1d4ed8] transition-all"
+            className="h-full bg-[#0F766E] transition-all"
             style={{ width: `${total > 0 ? Math.round((answeredCount / total) * 100) : 0}%` }}
           />
         </div>
@@ -483,8 +485,8 @@ export function TopicalPractice() {
         )}
 
         {currentQuestion && localized && (
-          <article className="border border-[#e5e7eb] rounded-lg bg-[#ffffff] p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6b7280] pb-3 border-b border-[#e5e7eb]">
+          <article className="border border-[#E5E2DA] rounded-xl bg-[#FFFFFF] p-4 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A] pb-3 border-b border-[#E5E2DA]">
               <span>
                 {subjectLookup.get(currentQuestion.subjectId) || currentQuestion.subjectId} ·{' '}
                 {chapterLookup.get(currentQuestion.chapterId) || currentQuestion.chapterId}
@@ -495,39 +497,52 @@ export function TopicalPractice() {
             </div>
 
             <div className="space-y-4">
-              <p className="text-base leading-relaxed text-[#111827] max-w-[68ch] whitespace-pre-line">
-                {localized.stem}
-              </p>
-
-              {currentQuestion.diagramUrl && (
-                <div className="pt-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={currentQuestion.diagramUrl}
-                    alt="Question diagram"
-                    className="max-h-72 rounded border border-[#e5e7eb]"
-                  />
+              {currentQuestion.diagramUrl ? (
+                <div className="rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 sm:p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+                    <span>Official CBSE Paper Question</span>
+                    <span>Tap image to zoom</span>
+                  </div>
+                  <a
+                    href={currentQuestion.diagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={currentQuestion.diagramUrl}
+                      alt={`Official CBSE question ${currentIndex + 1}`}
+                      className="w-full h-auto max-h-[380px] object-contain rounded"
+                    />
+                  </a>
                 </div>
+              ) : (
+                <p className="text-[15px] sm:text-base leading-relaxed text-[#18181B] max-w-[68ch] whitespace-pre-line">
+                  {localized.stem}
+                </p>
               )}
             </div>
 
             <div className="space-y-2.5" role="radiogroup" aria-label="Answer options">
-              {localized.options.map((opt) => {
-                const isSelected = currentResponse.selectedOption === opt.key;
+              {localized.options.map((opt, idx) => {
+                const isSelected = isAnswered
+                  ? currentResponse.selectedOption === opt.key
+                  : pendingOption === opt.key;
                 const isRightOption =
                   isAnswered && currentQuestion.correctOption === opt.key;
                 const isWrongSelected = isAnswered && isSelected && !isRightOption;
 
                 let optionStyle =
-                  'border-[#e5e7eb] bg-[#ffffff] hover:border-[#9ca3af] hover:bg-[#fafaf8] text-[#111827]';
-                if (isRightOption) {
-                  optionStyle =
-                    'border-[#059669] bg-[#ecfdf5] text-[#065f46]';
+                  'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]';
+                if (!isAnswered && isSelected) {
+                  optionStyle = 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B] ring-1 ring-[#0F766E]';
+                } else if (isRightOption) {
+                  optionStyle = 'border-[#15803D] bg-[#F0FDF4] text-[#14532D]';
                 } else if (isWrongSelected) {
-                  optionStyle =
-                    'border-[#e11d48] bg-[#fff1f2] text-[#9f1239]';
+                  optionStyle = 'border-[#DC2626] bg-[#FEF2F2] text-[#7F1D1D]';
                 } else if (isAnswered) {
-                  optionStyle = 'border-[#e5e7eb] bg-[#fafaf8] text-[#6b7280]';
+                  optionStyle = 'border-[#E5E2DA] bg-[#F7F6F2] text-[#71717A]';
                 }
 
                 return (
@@ -537,23 +552,45 @@ export function TopicalPractice() {
                     role="radio"
                     aria-checked={isSelected}
                     disabled={isAnswered || savingOption}
-                    onClick={() => handleSelectOption(opt.key)}
-                    className={`w-full text-left px-4 py-3 rounded-md border text-sm transition-colors flex items-start gap-3 disabled:cursor-default ${optionStyle}`}
+                    onClick={() => setPendingOption(opt.key)}
+                    className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border text-sm transition-colors flex items-start gap-3 disabled:cursor-default ${optionStyle}`}
                   >
-                    <span className="font-mono text-xs font-semibold mt-0.5 flex-shrink-0">
-                      {opt.key}.
+                    <span className="font-mono text-xs font-semibold mt-0.5 flex-shrink-0 text-[#52525B]">
+                      ({idx + 1})
                     </span>
                     <span className="flex-1 leading-relaxed">{opt.text}</span>
                     {isRightOption && (
-                      <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0 text-[#059669]" />
+                      <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0 text-[#15803D]" />
                     )}
                     {isWrongSelected && (
-                      <XCircle size={16} className="mt-0.5 flex-shrink-0 text-[#e11d48]" />
+                      <XCircle size={16} className="mt-0.5 flex-shrink-0 text-[#DC2626]" />
                     )}
                   </button>
                 );
               })}
             </div>
+
+            {!isAnswered && (
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-[#71717A]">
+                  {pendingOption ? 'Option selected — tap Submit Answer to mark.' : 'Tap an option above to answer.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={!pendingOption || savingOption}
+                  onClick={() => {
+                    if (pendingOption) {
+                      const chosen = pendingOption;
+                      setPendingOption(null);
+                      void handleSelectOption(chosen);
+                    }
+                  }}
+                  className="px-4 py-2.5 min-h-[44px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-sm font-semibold text-white transition-colors disabled:opacity-40"
+                >
+                  {savingOption ? 'Marking...' : 'Submit Answer'}
+                </button>
+              </div>
+            )}
 
             {/* Instant Feedback Panel */}
             {isAnswered && (
