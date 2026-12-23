@@ -1,0 +1,11 @@
+{
+  "name": "@paperforge/competitive",
+  "version": "1.0.0",
+  "description": "Indian competitive exams domain models, CTET official syllabus taxonomy, Zod validation, and starter seed bank",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {},
+  "dependencies": {
+    "zod": "^4.6.5"
+  }
+}
