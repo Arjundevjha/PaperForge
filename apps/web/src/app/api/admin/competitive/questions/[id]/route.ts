@@ -1,25 +1,11 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import {
-  CompetitiveDifficultySchema,
-  LocalizedQuestionContentSchema,
-  McqOptionKeySchema,
+  UpdateCompetitiveQuestionSchema,
   computeQuestionTextHash,
   type CompetitiveQuestion,
 } from '@paperforge/competitive';
 import { getCompetitiveRepo } from '../../../../../../lib/supabase/competitive-repo';
 import { requireAdminSession } from '../../_auth';
-
-const UpdateQuestionSchema = z.object({
-  status: z.enum(['DRAFT', 'PUBLISHED', 'FLAGGED']).optional(),
-  difficulty: CompetitiveDifficultySchema.optional(),
-  subjectId: z.string().min(1).optional(),
-  chapterId: z.string().min(1).optional(),
-  topic: z.string().min(1).optional(),
-  correctOption: McqOptionKeySchema.optional(),
-  sourceCitation: z.string().min(1).optional(),
-  content: LocalizedQuestionContentSchema.optional(),
-});
 
 export async function PATCH(
   request: Request,
@@ -37,7 +23,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const parsed = UpdateQuestionSchema.safeParse(body);
+    const parsed = UpdateCompetitiveQuestionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         {

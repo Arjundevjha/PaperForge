@@ -147,6 +147,17 @@ export const IngestPaperPackSchema = z.object({
   questions: z.array(IngestQuestionSchema).min(1),
 });
 
+export const UpdateCompetitiveQuestionSchema = z.object({
+  status: z.enum(['DRAFT', 'PUBLISHED', 'FLAGGED']).optional(),
+  difficulty: CompetitiveDifficultySchema.optional(),
+  subjectId: z.string().min(1).optional(),
+  chapterId: z.string().min(1).optional(),
+  topic: z.string().min(1).optional(),
+  correctOption: McqOptionKeySchema.optional(),
+  sourceCitation: z.string().min(1).optional(),
+  content: LocalizedQuestionContentSchema.optional(),
+});
+
 export function computeQuestionTextHash(stem: string): string {
   const normalized = stem.trim().toLowerCase().replace(/\s+/g, ' ');
   return createHash('sha256').update(normalized, 'utf8').digest('hex');

@@ -49,6 +49,7 @@ export {
   IngestPaperSchema,
   IngestQuestionSchema,
   IngestPaperPackSchema,
+  UpdateCompetitiveQuestionSchema,
   computeQuestionTextHash,
 } from './validation';
 
