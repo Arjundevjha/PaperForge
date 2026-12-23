@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 
 export interface IndiaShellProps {
@@ -18,9 +18,9 @@ interface NavItem {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { href: '/india/ctet', label: 'CTET Hub', matchExact: true },
+  { href: '/india/ctet', label: 'CTET Dashboard', matchExact: true },
   { href: '/india/ctet/practice', label: 'Topical Practice' },
-  { href: '/india/ctet/progress', label: 'Progress' },
+  { href: '/india/ctet/progress', label: 'Progress & Analytics' },
 ];
 
 function isNavActive(pathname: string, item: NavItem): boolean {
@@ -30,7 +30,7 @@ function isNavActive(pathname: string, item: NavItem): boolean {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShellProps) {
+export function IndiaShell({ children, maxWidthClass = 'max-w-6xl' }: IndiaShellProps) {
   const pathname = usePathname() || '/india';
   const { user, isAdmin, isLoading, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,15 +76,18 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
     .join('');
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fafaf8] text-[#111827] selection:bg-[#dbeafe] selection:text-[#1e3a8a]">
-      <header className="sticky top-0 z-30 bg-[#ffffff] border-b border-[#e5e7eb]">
-        <div className={`${maxWidthClass} mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4`}>
+    <div className="min-h-screen flex flex-col bg-[#f6f7f9] text-[#0f172a] selection:bg-[#dbeafe] selection:text-[#1e3a8a]">
+      <header className="sticky top-0 z-30 bg-[#ffffff] border-b border-[#e2e8f0]">
+        <div className={`${maxWidthClass} mx-auto px-4 sm:px-6 h-15 py-2.5 flex items-center justify-between gap-4`}>
           <div className="flex items-center gap-6 min-w-0">
             <Link
-              href="/india"
-              className="text-[15px] font-semibold tracking-tight text-[#111827] hover:text-[#1d4ed8] transition-colors whitespace-nowrap"
+              href="/india/ctet"
+              className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#0f172a] hover:text-[#1d4ed8] transition-colors whitespace-nowrap"
             >
-              PaperForge India
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0f172a] text-xs font-bold text-white">
+                PF
+              </span>
+              <span>PaperForge India</span>
             </Link>
 
             <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
@@ -97,7 +100,7 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
                     className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-[#eff6ff] text-[#1d4ed8]'
-                        : 'text-[#4b5563] hover:text-[#111827] hover:bg-[#f3f4f6]'
+                        : 'text-[#475569] hover:text-[#0f172a] hover:bg-[#f1f5f9]'
                     }`}
                   >
                     {item.label}
@@ -107,10 +110,11 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
 
               {isAdmin && (
                 <Link
-                  href="/dashboard"
-                  className="ml-1 pl-3 border-l border-[#e5e7eb] py-1.5 pr-2 text-sm font-medium text-[#4b5563] hover:text-[#111827] transition-colors whitespace-nowrap"
+                  href="/dashboard/india"
+                  className="ml-2 pl-3 border-l border-[#e2e8f0] py-1.5 pr-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#475569] hover:text-[#0f172a] transition-colors whitespace-nowrap"
                 >
-                  Admin Dashboard
+                  <ShieldCheck size={14} className="text-[#1d4ed8]" />
+                  <span>CTET Admin</span>
                 </Link>
               )}
             </nav>
@@ -118,7 +122,7 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
 
           <div className="flex items-center gap-3">
             {isLoading ? (
-              <div className="h-8 w-24 rounded-md bg-[#f3f4f6] animate-pulse" aria-hidden="true" />
+              <div className="h-8 w-24 rounded-md bg-[#f1f5f9] animate-pulse" aria-hidden="true" />
             ) : user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -126,42 +130,52 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
                   onClick={() => setMenuOpen((prev) => !prev)}
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
-                  className="flex items-center gap-2 rounded-md border border-[#e5e7eb] bg-[#ffffff] hover:bg-[#f9fafb] px-2.5 py-1.5 text-sm text-[#111827] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:ring-offset-1"
+                  className="flex items-center gap-2 rounded-md border border-[#e2e8f0] bg-[#ffffff] hover:bg-[#f8fafc] px-2.5 py-1.5 text-sm text-[#0f172a] transition-colors focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:ring-offset-1"
                 >
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#eff6ff] text-[11px] font-semibold text-[#1d4ed8]">
                     {initials || 'C'}
                   </span>
-                  <span className="hidden sm:inline max-w-[140px] truncate text-xs font-medium text-[#111827]">
+                  <span className="hidden sm:inline max-w-[140px] truncate text-xs font-medium text-[#0f172a]">
                     {displayName}
                   </span>
-                  <ChevronDown size={14} className="text-[#6b7280]" />
+                  <ChevronDown size={14} className="text-[#64748b]" />
                 </button>
 
                 {menuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-1.5 w-56 rounded-lg border border-[#e5e7eb] bg-[#ffffff] shadow-sm py-1.5 z-40"
+                    className="absolute right-0 mt-1.5 w-56 rounded-lg border border-[#e2e8f0] bg-[#ffffff] shadow-md py-1.5 z-40"
                   >
-                    <div className="px-3.5 py-2 border-b border-[#e5e7eb]">
-                      <p className="text-xs font-semibold text-[#111827] truncate">{displayName}</p>
-                      <p className="text-[11px] text-[#6b7280] truncate">{user.email}</p>
+                    <div className="px-3.5 py-2 border-b border-[#e2e8f0]">
+                      <p className="text-xs font-semibold text-[#0f172a] truncate">{displayName}</p>
+                      <p className="text-[11px] text-[#64748b] truncate">{user.email}</p>
                     </div>
                     {isAdmin && (
-                      <Link
-                        href="/dashboard"
-                        role="menuitem"
-                        onClick={() => setMenuOpen(false)}
-                        className="block px-3.5 py-2 text-xs font-medium text-[#374151] hover:bg-[#f9fafb] hover:text-[#111827]"
-                      >
-                        Admin Dashboard
-                      </Link>
+                      <>
+                        <Link
+                          href="/dashboard/india"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="block px-3.5 py-2 text-xs font-medium text-[#334155] hover:bg-[#f8fafc] hover:text-[#0f172a]"
+                        >
+                          CTET Admin Console
+                        </Link>
+                        <Link
+                          href="/dashboard"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="block px-3.5 py-2 text-xs font-medium text-[#334155] hover:bg-[#f8fafc] hover:text-[#0f172a]"
+                        >
+                          Cross-Region Admin
+                        </Link>
+                      </>
                     )}
                     <button
                       type="button"
                       role="menuitem"
                       disabled={signingOut}
                       onClick={handleSignOut}
-                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-[#b91c1c] hover:bg-[#fef2f2] flex items-center gap-2 disabled:opacity-50"
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-[#be123c] hover:bg-[#fff1f2] flex items-center gap-2 disabled:opacity-50"
                     >
                       <LogOut size={13} />
                       <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
@@ -183,7 +197,7 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
         {/* Mobile navigation row */}
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden border-t border-[#e5e7eb] bg-[#fafaf8] px-4 py-2 flex items-center gap-1 overflow-x-auto"
+          className="md:hidden border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2 flex items-center gap-1 overflow-x-auto"
         >
           {PRIMARY_NAV.map((item) => {
             const active = isNavActive(pathname, item);
@@ -194,7 +208,7 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
                 className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[#eff6ff] text-[#1d4ed8]'
-                    : 'text-[#4b5563] hover:text-[#111827]'
+                    : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
                 {item.label}
@@ -203,29 +217,32 @@ export function IndiaShell({ children, maxWidthClass = 'max-w-5xl' }: IndiaShell
           })}
           {isAdmin && (
             <Link
-              href="/dashboard"
-              className="px-3 py-1.5 rounded-md text-xs font-medium text-[#4b5563] hover:text-[#111827] whitespace-nowrap"
+              href="/dashboard/india"
+              className="px-3 py-1.5 rounded-md text-xs font-medium text-[#1d4ed8] whitespace-nowrap"
             >
-              Admin Dashboard
+              CTET Admin
             </Link>
           )}
         </nav>
       </header>
 
-      <main className={`flex-1 w-full ${maxWidthClass} mx-auto px-4 sm:px-6 py-8`}>
+      <main className={`flex-1 w-full ${maxWidthClass} mx-auto px-4 sm:px-6 py-7`}>
         {children}
       </main>
 
-      <footer className="border-t border-[#e5e7eb] bg-[#ffffff]">
+      <footer className="border-t border-[#e2e8f0] bg-[#ffffff]">
         <div
-          className={`${maxWidthClass} mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#6b7280]`}
+          className={`${maxWidthClass} mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#64748b]`}
         >
           <span>CBSE CTET Paper I (Classes I–V) &amp; Paper II (Classes VI–VIII)</span>
           <div className="flex items-center gap-4">
-            <Link href="/india" className="hover:text-[#111827] transition-colors">
+            <Link href="/india" className="hover:text-[#0f172a] transition-colors">
               Exam Directory
             </Link>
-            <Link href="/india/ctet/progress" className="hover:text-[#111827] transition-colors">
+            <Link href="/india/ctet/practice" className="hover:text-[#0f172a] transition-colors">
+              Topical Practice
+            </Link>
+            <Link href="/india/ctet/progress" className="hover:text-[#0f172a] transition-colors">
               Progress
             </Link>
           </div>
