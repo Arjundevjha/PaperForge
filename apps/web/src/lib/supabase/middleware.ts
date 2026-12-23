@@ -1,38 +1,70 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  canAccessRoute,
+  getDefaultHomeForRole,
+  lookupDbUserRole,
+  parseDevRoleCookie,
+  resolveTrustedRole,
+} from '../auth/server-role';
+
+function isIndiaPath(pathname: string): boolean {
+  return pathname === '/india' || pathname.startsWith('/india/');
+}
+
+function getLoginPathFor(pathname: string): string {
+  return isIndiaPath(pathname) ? '/india/login' : '/login';
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   });
 
+  const pathname = request.nextUrl.pathname;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   const isAuthRoute =
-    request.nextUrl.pathname.startsWith('/login') ||
-    request.nextUrl.pathname.startsWith('/auth');
-  const isApiRoute = request.nextUrl.pathname.startsWith('/api');
+    pathname === '/login' ||
+    pathname.startsWith('/login/') ||
+    pathname === '/india/login' ||
+    pathname.startsWith('/india/login/') ||
+    pathname.startsWith('/auth');
+  const isApiRoute = pathname.startsWith('/api');
+  const isRootRoute = pathname === '/';
 
-  const isDev = process.env.NODE_ENV === 'development';
-  const devRole = request.cookies.get('paperforge_dev_role')?.value;
+  const devRole = parseDevRoleCookie(request.cookies.get('paperforge_dev_role')?.value);
 
-  // In development mode, allow offline testing if dev role cookie is set
-  if (isDev && devRole) {
-    if (request.nextUrl.pathname === '/login') {
+  // In development mode, allow offline testing with explicit dev role cookie
+  if (devRole) {
+    if (pathname === '/login' || pathname === '/india/login' || isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/';
+      redirectUrl.pathname = getDefaultHomeForRole(devRole);
+      redirectUrl.search = '';
       return NextResponse.redirect(redirectUrl);
     }
+
+    if (!isApiRoute && !isAuthRoute) {
+      const access = canAccessRoute(devRole, pathname);
+      if (!access.allowed && access.redirectTo) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = access.redirectTo;
+        redirectUrl.search = '';
+        return NextResponse.redirect(redirectUrl);
+      }
+    }
+
     return supabaseResponse;
   }
 
-  // If Supabase is not configured, block access to all protected pages
+  // If Supabase is not configured, block access to protected pages (allow auth routes & root chooser)
   if (!url || !anonKey) {
-    if (!isAuthRoute && !isApiRoute) {
+    if (!isAuthRoute && !isApiRoute && !isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = '/login';
+      redirectUrl.pathname = getLoginPathFor(pathname);
       redirectUrl.searchParams.set('error', 'supabase_not_configured');
+      redirectUrl.searchParams.set('redirectTo', pathname);
       return NextResponse.redirect(redirectUrl);
     }
     return supabaseResponse;
@@ -49,7 +81,7 @@ export async function updateSession(request: NextRequest) {
           request,
         });
         cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
+          supabaseResponse.cookies.set(name, value, options),
         );
       },
     },
@@ -59,19 +91,34 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && !isAuthRoute && !isApiRoute) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = '/login';
-    if (request.nextUrl.pathname !== '/') {
-      redirectUrl.searchParams.set('redirectTo', request.nextUrl.pathname);
+  if (!user) {
+    if (!isAuthRoute && !isApiRoute && !isRootRoute) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = getLoginPathFor(pathname);
+      redirectUrl.searchParams.set('redirectTo', pathname);
+      return NextResponse.redirect(redirectUrl);
     }
+    return supabaseResponse;
+  }
+
+  const dbRole = await lookupDbUserRole(user.id, user.email);
+  const role = resolveTrustedRole(user.email, dbRole, user.user_metadata?.role);
+
+  if (pathname === '/login' || pathname === '/india/login' || isRootRoute) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = getDefaultHomeForRole(role);
+    redirectUrl.search = '';
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && request.nextUrl.pathname === '/login') {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = '/';
-    return NextResponse.redirect(redirectUrl);
+  if (!isApiRoute && !isAuthRoute) {
+    const access = canAccessRoute(role, pathname);
+    if (!access.allowed && access.redirectTo) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = access.redirectTo;
+      redirectUrl.search = '';
+      return NextResponse.redirect(redirectUrl);
+    }
   }
 
   return supabaseResponse;
