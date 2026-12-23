@@ -116,7 +116,7 @@ function paletteTileClasses(state: CbtPaletteState, isCurrent: boolean): string 
   }
 
   return isCurrent
-    ? `${base} ring-2 ring-[#1d4ed8] ring-offset-1 font-semibold`
+    ? `${base} ring-2 ring-[#0F766E] ring-offset-1 font-semibold`
     : `${base} font-medium`;
 }
 
@@ -876,7 +876,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
       </div>
 
       {/* Palette Footer Submit Action */}
-      <div className="p-4 border-t border-[#e5e7eb] bg-[#fafaf8]">
+      <div className="p-4 border-t border-[#E5E2DA] bg-[#F7F6F2]">
         <button
           type="button"
           disabled={submitting}
@@ -884,7 +884,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
             setPaletteDrawerOpen(false);
             setSubmitModalOpen(true);
           }}
-          className="w-full py-2.5 px-4 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-xs font-semibold text-white transition-colors disabled:opacity-50"
+          className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-xs font-semibold text-white transition-colors disabled:opacity-50"
         >
           Submit Test
         </button>
@@ -893,15 +893,15 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
   );
 
   return (
-    <div className="h-screen flex flex-col bg-[#fafaf8] text-[#111827] selection:bg-[#dbeafe] selection:text-[#1e3a8a] overflow-hidden">
+    <div className="h-[100dvh] flex flex-col bg-[#F7F6F2] text-[#18181B] selection:bg-[#CCFBF1] selection:text-[#115E59] overflow-hidden">
       {/* Top Examination Header Bar */}
-      <header className="shrink-0 bg-[#ffffff] border-b border-[#e5e7eb] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-        <div className="min-w-0 flex items-center gap-3">
+      <header className="shrink-0 bg-[#FFFFFF] border-b border-[#E5E2DA] px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="min-w-0 flex items-center gap-2.5">
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-[15px] font-semibold tracking-tight text-[#111827] truncate">
+            <h1 className="text-xs sm:text-[15px] font-semibold tracking-tight text-[#18181B] truncate">
               {attempt.title}
             </h1>
-            <p className="text-[11px] text-[#6b7280] tabular-nums hidden sm:block">
+            <p className="text-[11px] text-[#71717A] tabular-nums hidden sm:block">
               {attempt.paperCode === 'PAPER_1' ? 'Paper 1 (Classes I–V)' : 'Paper 2 (Classes VI–VIII)'}{' '}
               · {totalAnswered} of {responses.length} answered
               {saveState === 'saving' && ' · Saving...'}
@@ -910,11 +910,11 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Language Indicator / Toggle */}
           {hasHindi ? (
             <div
-              className="inline-flex rounded-md border border-[#e5e7eb] bg-[#fafaf8] p-0.5 text-xs"
+              className="inline-flex rounded-md border border-[#E5E2DA] bg-[#F7F6F2] p-0.5 text-xs"
               role="group"
               aria-label="Question language"
             >
@@ -923,26 +923,26 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
                 onClick={() => setLanguage('en')}
                 className={`px-2 py-1 rounded font-medium transition-colors ${
                   language === 'en'
-                    ? 'bg-[#111827] text-white'
-                    : 'text-[#4b5563] hover:text-[#111827]'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
-                English
+                EN
               </button>
               <button
                 type="button"
                 onClick={() => setLanguage('hi')}
                 className={`px-2 py-1 rounded font-medium transition-colors ${
                   language === 'hi'
-                    ? 'bg-[#111827] text-white'
-                    : 'text-[#4b5563] hover:text-[#111827]'
+                    ? 'bg-[#0F766E] text-white'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 हिन्दी
               </button>
             </div>
           ) : (
-            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md border border-[#e5e7eb] bg-[#fafaf8] text-xs font-medium text-[#374151]">
+            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md border border-[#E5E2DA] bg-[#F7F6F2] text-xs font-medium text-[#3F3F46]">
               English
             </span>
           )}
@@ -951,13 +951,13 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
           <div
             aria-live="off"
             aria-label="Remaining time"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs sm:text-sm font-semibold tabular-nums ${
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md border text-xs sm:text-sm font-semibold tabular-nums ${
               isLowTime
-                ? 'bg-[#fffbeb] border-[#fcd34d] text-[#92400e]'
-                : 'bg-[#fafaf8] border-[#e5e7eb] text-[#111827]'
+                ? 'bg-[#FEF3C7] border-[#F59E0B] text-[#92400E]'
+                : 'bg-[#F7F6F2] border-[#E5E2DA] text-[#18181B]'
             }`}
           >
-            <Clock size={14} className={isLowTime ? 'text-[#d97706]' : 'text-[#4b5563]'} />
+            <Clock size={14} className={isLowTime ? 'text-[#B45309]' : 'text-[#52525B]'} />
             <span>{remainingSeconds !== null ? formatCountdown(remainingSeconds) : '--:--:--'}</span>
           </div>
 
@@ -966,7 +966,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
             type="button"
             onClick={() => setPaletteDrawerOpen(true)}
             aria-label="Open question palette"
-            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#d1d5db] bg-[#ffffff] hover:bg-[#f9fafb] text-xs font-medium text-[#111827]"
+            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-md border border-[#D4D4D8] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-xs font-medium text-[#18181B]"
           >
             <LayoutGrid size={14} />
             <span className="tabular-nums">
@@ -979,9 +979,9 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
             type="button"
             disabled={submitting}
             onClick={() => setSubmitModalOpen(true)}
-            className="px-3.5 py-1.5 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-xs sm:text-sm font-medium text-white transition-colors disabled:opacity-50"
+            className="px-3 sm:px-3.5 py-1.5 min-h-[36px] rounded-md bg-[#0F766E] hover:bg-[#115E59] text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
           >
-            {submitting ? 'Submitting...' : 'Submit Test'}
+            {submitting ? 'Submitting...' : 'Submit'}
           </button>
         </div>
       </header>
@@ -989,7 +989,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
       {/* Section Tabs Row */}
       <nav
         aria-label="Examination sections"
-        className="shrink-0 bg-[#ffffff] border-b border-[#e5e7eb] px-4 sm:px-6 flex items-center gap-1 overflow-x-auto"
+        className="shrink-0 bg-[#FFFFFF] border-b border-[#E5E2DA] px-3 sm:px-6 flex items-center gap-1 overflow-x-auto"
       >
         {sectionSummaries.map((sec) => {
           const isActive = sec.subjectId === activeSubjectId;
@@ -1002,18 +1002,18 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
                   void navigateToIndex(sec.indices[0]);
                 }
               }}
-              className={`relative px-3.5 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-2 border-b-2 ${
+              className={`relative px-3 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 border-b-2 ${
                 isActive
-                  ? 'border-[#1d4ed8] text-[#1d4ed8]'
-                  : 'border-transparent text-[#4b5563] hover:text-[#111827]'
+                  ? 'border-[#0F766E] text-[#0F766E]'
+                  : 'border-transparent text-[#52525B] hover:text-[#18181B]'
               }`}
             >
               <span>{sec.label}</span>
               <span
                 className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
                   isActive
-                    ? 'bg-[#eff6ff] text-[#1d4ed8]'
-                    : 'bg-[#f3f4f6] text-[#4b5563]'
+                    ? 'bg-[#F0FDFA] text-[#0F766E]'
+                    : 'bg-[#F4F3EE] text-[#52525B]'
                 }`}
               >
                 {sec.answered}/{sec.total}
@@ -1078,32 +1078,43 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
                   </div>
                 </div>
 
-                {/* Question Stem */}
+                {/* Authentic CBSE Question Screenshot (when available) + Readable Stem */}
                 <div className="space-y-4">
-                  <QuestionText
-                    text={localized.stem}
-                    className="text-[15px] sm:text-base leading-relaxed text-[#111827] max-w-[70ch]"
-                  />
-
-                  {activeQuestion.diagramUrl && (
-                    <div className="pt-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={activeQuestion.diagramUrl}
-                        alt={`Diagram for question ${activeResponse.position}`}
-                        className="max-h-80 rounded border border-[#e5e7eb] bg-[#ffffff]"
-                      />
+                  {activeQuestion.diagramUrl ? (
+                    <div className="rounded-xl border border-[#E5E2DA] bg-[#FFFFFF] p-2.5 sm:p-4 shadow-2xs space-y-2">
+                      <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+                        <span>{activeQuestion.sourceCitation || 'Official CBSE CTET Paper'}</span>
+                        <span>Tap image to view full size</span>
+                      </div>
+                      <a
+                        href={activeQuestion.diagramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block overflow-x-auto"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={activeQuestion.diagramUrl}
+                          alt={`Official CBSE question ${activeResponse.position}`}
+                          className="w-full h-auto max-h-[420px] object-contain rounded bg-[#FFFFFF]"
+                        />
+                      </a>
                     </div>
+                  ) : (
+                    <QuestionText
+                      text={localized.stem}
+                      className="text-[15px] sm:text-base leading-relaxed text-[#18181B] max-w-[70ch]"
+                    />
                   )}
                 </div>
 
-                {/* 4 Accessible Radio-Style Option Rows */}
+                {/* 4 Accessible Thumb-Friendly Option Cards */}
                 <div
                   role="radiogroup"
                   aria-label={`Options for Question ${activeResponse.position}`}
                   className="space-y-2.5 pt-1"
                 >
-                  {localized.options.map((opt) => {
+                  {localized.options.map((opt, idx) => {
                     const isSelected = activeResponse.selectedOption === opt.key;
                     return (
                       <button
@@ -1113,24 +1124,24 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
                         aria-checked={isSelected}
                         disabled={submitting}
                         onClick={() => handleSelectOption(opt.key)}
-                        className={`w-full text-left px-4 py-3.5 rounded-lg border transition-colors flex items-start gap-3.5 focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:ring-offset-1 ${
+                        className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border transition-colors flex items-start gap-3 focus:outline-none focus:ring-2 focus:ring-[#0F766E] focus:ring-offset-1 ${
                           isSelected
-                            ? 'border-[#1d4ed8] bg-[#eff6ff] text-[#111827]'
-                            : 'border-[#e5e7eb] bg-[#ffffff] hover:border-[#9ca3af] hover:bg-[#f9fafb] text-[#111827]'
+                            ? 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B]'
+                            : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]'
                         }`}
                       >
                         <span
                           aria-hidden="true"
                           className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? 'border-[#1d4ed8] bg-[#1d4ed8] text-white'
-                              : 'border-[#9ca3af] bg-[#ffffff]'
+                              ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                              : 'border-[#A1A1AA] bg-[#FFFFFF]'
                           }`}
                         >
                           {isSelected && <Check size={12} strokeWidth={3} />}
                         </span>
-                        <span className="font-mono text-xs font-semibold text-[#4b5563] mt-0.5 shrink-0">
-                          {opt.key}.
+                        <span className="font-mono text-xs font-semibold text-[#52525B] mt-0.5 shrink-0">
+                          ({idx + 1})
                         </span>
                         <span className="flex-1 text-sm sm:text-[15px] leading-relaxed">
                           <QuestionText text={opt.text} inline />
@@ -1143,45 +1154,46 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
             )}
           </div>
 
-          {/* Bottom CBT Action Bar */}
-          <footer className="shrink-0 bg-[#ffffff] border-t border-[#e5e7eb] px-4 sm:px-8 py-3">
-            <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2">
+          {/* Bottom CBT Action Bar (Mobile-First Touch Ergonomics) */}
+          <footer className="shrink-0 bg-[#FFFFFF] border-t border-[#E5E2DA] px-3 sm:px-8 py-2.5 sm:py-3">
+            <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   disabled={currentIndex === 0 || submitting}
                   onClick={() => void navigateToIndex(currentIndex - 1)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-[#d1d5db] bg-[#ffffff] hover:bg-[#f9fafb] text-xs font-medium text-[#374151] transition-colors disabled:opacity-40"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 min-h-[42px] rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-xs font-medium text-[#3F3F46] transition-colors disabled:opacity-40"
                 >
                   <ChevronLeft size={14} />
-                  <span>Previous</span>
+                  <span className="hidden sm:inline">Previous</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={!activeResponse?.selectedOption || submitting}
                   onClick={handleClearResponse}
-                  className="px-3 py-2 rounded-md border border-[#d1d5db] bg-[#ffffff] hover:bg-[#f9fafb] text-xs font-medium text-[#374151] transition-colors disabled:opacity-40"
+                  className="px-2.5 sm:px-3 py-2 min-h-[42px] rounded-lg border border-[#D4D4D8] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-xs font-medium text-[#3F3F46] transition-colors disabled:opacity-40"
                 >
-                  Clear Response
+                  Clear
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={handleMarkAndNext}
-                  className="px-3.5 py-2 rounded-md border border-[#d8b4fe] bg-[#faf5ff] hover:bg-[#f3e8ff] text-xs font-medium text-[#6b21a8] transition-colors disabled:opacity-50"
+                  className="px-2.5 sm:px-3.5 py-2 min-h-[42px] rounded-lg border border-[#D8B4FE] bg-[#FAF5FF] hover:bg-[#F3E8FF] text-xs font-medium text-[#6B21A8] transition-colors disabled:opacity-50"
                 >
-                  Mark for Review &amp; Next
+                  <span className="sm:hidden">Mark</span>
+                  <span className="hidden sm:inline">Mark for Review &amp; Next</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={handleSaveAndNext}
-                  className="inline-flex items-center gap-1 px-4 py-2 rounded-md bg-[#111827] hover:bg-[#1f2937] text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-3.5 sm:px-4 py-2 min-h-[42px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-xs font-semibold text-white transition-colors disabled:opacity-50"
                 >
                   <span>
                     {currentIndex === responses.length - 1 ? 'Save' : 'Save & Next'}

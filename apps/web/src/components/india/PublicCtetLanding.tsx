@@ -13,6 +13,7 @@ import {
   Target,
   XCircle,
 } from 'lucide-react';
+import { PaperForgeMark } from '../brand/PaperForgeMark';
 
 interface PublicCtetLandingProps {
   publishedQuestions: number;
@@ -75,46 +76,47 @@ export function PublicCtetLanding({
   const isCorrect = selectedKey === SAMPLE_QUESTION.correctKey;
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] text-[#0f172a] selection:bg-[#dbeafe] selection:text-[#1e3a8a]">
+    <div className="min-h-screen bg-[#F7F6F2] text-[#18181B] selection:bg-[#CCFBF1] selection:text-[#115E59] overflow-x-clip">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 bg-[#ffffff]/95 backdrop-blur border-b border-[#e2e8f0]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-8">
+      <header className="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#E5E2DA]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-8 min-w-0">
             <a
               href="#top"
-              className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#0f172a]"
+              className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#18181B] whitespace-nowrap"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0f172a] text-xs font-bold text-white">
-                PF
+              <PaperForgeMark size={26} />
+              <span>PaperForge</span>
+              <span className="hidden sm:inline text-xs font-medium text-[#71717A] border-l border-[#E5E2DA] pl-2.5">
+                CTET
               </span>
-              <span>PaperForge India</span>
             </a>
 
-            <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-6 text-sm text-[#475569]">
-              <a href="#preview" className="hover:text-[#0f172a] transition-colors">
+            <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-6 text-sm text-[#52525B]">
+              <a href="#preview" className="hover:text-[#18181B] transition-colors">
                 Interactive Demo
               </a>
-              <a href="#features" className="hover:text-[#0f172a] transition-colors">
+              <a href="#features" className="hover:text-[#18181B] transition-colors">
                 How It Works
               </a>
-              <a href="#syllabus" className="hover:text-[#0f172a] transition-colors">
+              <a href="#syllabus" className="hover:text-[#18181B] transition-colors">
                 Paper 1 &amp; 2 Syllabus
               </a>
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <Link
               href="/india/login"
-              className="px-3.5 py-2 rounded-md text-sm font-medium text-[#334155] hover:text-[#0f172a] hover:bg-[#f1f5f9] transition-colors"
+              className="px-3 py-2 rounded-md text-xs sm:text-sm font-medium text-[#3F3F46] hover:text-[#18181B] hover:bg-[#F4F3EE] transition-colors whitespace-nowrap"
             >
               Sign In
             </Link>
             <Link
               href="/india/login"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-sm font-medium text-white transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] text-xs sm:text-sm font-medium text-white transition-colors whitespace-nowrap"
             >
-              <span>Start Free Practice</span>
+              <span>Start Free</span>
               <ArrowRight size={14} />
             </Link>
           </div>

@@ -309,16 +309,16 @@ export function CtetHub() {
   const isQualifying = hasAttempts && avgScorePct >= qualifyingPct;
 
   return (
-    <div className="space-y-7">
-      {/* Dark Navy Command Hero Banner */}
-      <section className="rounded-xl bg-[#0f172a] text-white p-6 sm:p-7 shadow-sm space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+    <div className="space-y-6 sm:space-y-7">
+      {/* Warm Daylight Academic Command Header (Zero Dark-to-Light Glare) */}
+      <section className="rounded-xl bg-[#FFFFFF] border border-[#E5E2DA] text-[#18181B] p-4 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 sm:gap-6">
           <div className="space-y-3 max-w-[62ch]">
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="tablist"
                 aria-label="CTET Paper selection"
-                className="inline-flex rounded-md bg-[#1e293b] p-1 border border-[#334155]"
+                className="inline-flex w-full sm:w-auto rounded-lg bg-[#F4F3EE] p-1 border border-[#E5E2DA]"
               >
                 <button
                   type="button"
@@ -328,13 +328,13 @@ export function CtetHub() {
                     setPaperCode('PAPER_1');
                     setLaunchError(null);
                   }}
-                  className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                  className={`flex-1 sm:flex-none px-3 py-2 sm:py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     paperCode === 'PAPER_1'
-                      ? 'bg-[#2563eb] text-white'
-                      : 'text-[#cbd5e1] hover:text-white'
+                      ? 'bg-[#0F766E] text-white shadow-xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
-                  Paper 1 (Classes I–V)
+                  Paper 1 (I–V)
                 </button>
                 <button
                   type="button"
@@ -344,13 +344,13 @@ export function CtetHub() {
                     setPaperCode('PAPER_2');
                     setLaunchError(null);
                   }}
-                  className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                  className={`flex-1 sm:flex-none px-3 py-2 sm:py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     paperCode === 'PAPER_2'
-                      ? 'bg-[#2563eb] text-white'
-                      : 'text-[#cbd5e1] hover:text-white'
+                      ? 'bg-[#0F766E] text-white shadow-xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
-                  Paper 2 (Classes VI–VIII)
+                  Paper 2 (VI–VIII)
                 </button>
               </div>
 
@@ -358,17 +358,17 @@ export function CtetHub() {
                 <div
                   role="radiogroup"
                   aria-label="Paper 2 subject stream"
-                  className="inline-flex items-center gap-1 rounded-md bg-[#1e293b] p-1 border border-[#334155]"
+                  className="inline-flex w-full sm:w-auto items-center gap-1 rounded-lg bg-[#F4F3EE] p-1 border border-[#E5E2DA]"
                 >
                   <button
                     type="button"
                     role="radio"
                     aria-checked={paper2Stream === 'math_sci_p2'}
                     onClick={() => setPaper2Stream('math_sci_p2')}
-                    className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                    className={`flex-1 sm:flex-none px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                       paper2Stream === 'math_sci_p2'
-                        ? 'bg-[#ffffff] text-[#0f172a]'
-                        : 'text-[#cbd5e1] hover:text-white'
+                        ? 'bg-[#FFFFFF] text-[#18181B] border border-[#E5E2DA]'
+                        : 'text-[#52525B] hover:text-[#18181B]'
                     }`}
                   >
                     Math &amp; Science
@@ -378,10 +378,10 @@ export function CtetHub() {
                     role="radio"
                     aria-checked={paper2Stream === 'social_studies'}
                     onClick={() => setPaper2Stream('social_studies')}
-                    className={`px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                    className={`flex-1 sm:flex-none px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                       paper2Stream === 'social_studies'
-                        ? 'bg-[#ffffff] text-[#0f172a]'
-                        : 'text-[#cbd5e1] hover:text-white'
+                        ? 'bg-[#FFFFFF] text-[#18181B] border border-[#E5E2DA]'
+                        : 'text-[#52525B] hover:text-[#18181B]'
                     }`}
                   >
                     Social Studies
@@ -391,23 +391,23 @@ export function CtetHub() {
             </div>
 
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18181B]">
                 CBSE CTET {getPaperLabel(paperCode)} Dashboard
               </h1>
-              <p className="mt-1 text-sm text-[#cbd5e1] leading-relaxed">
+              <p className="mt-1 text-xs sm:text-sm text-[#52525B] leading-relaxed">
                 {activePaperMeta
                   ? `${activePaperMeta.stage} · ${activePaperMeta.totalQuestions} MCQs · ${activePaperMeta.durationMinutes} min · No negative marking`
-                  : 'Full-length computer-based mock papers, chapter drills, and 1-to-1 mistake analysis.'}
+                  : 'Full-length official CBSE mock papers, chapter drills, and 1-to-1 mistake analysis.'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 flex-shrink-0">
             <button
               type="button"
               disabled={loading || launchingId !== null || filteredPapers.length === 0}
               onClick={() => startFullPaperCbt(primaryMockPaper)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#2563eb] hover:bg-[#1d4ed8] text-sm font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-sm font-semibold text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>
                 {launchingId === (primaryMockPaper?.id ?? 'primary-cbt')
@@ -421,44 +421,44 @@ export function CtetHub() {
               type="button"
               disabled={loading || launchingId !== null}
               onClick={() => startTimedSprint()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md bg-[#1e293b] hover:bg-[#334155] border border-[#334155] text-sm font-medium text-white transition-colors disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#F7F6F2] hover:bg-[#EFECE4] border border-[#E5E2DA] text-sm font-medium text-[#18181B] transition-colors disabled:opacity-50"
             >
-              <Zap size={14} className="text-[#fbbf24]" />
+              <Zap size={14} className="text-[#B45309]" />
               <span>{launchingId === 'quick-sprint' ? 'Launching...' : '15-Min Sprint'}</span>
             </button>
           </div>
         </div>
 
         {/* Qualifying Readiness Meter + Key KPIs */}
-        <div className="pt-5 border-t border-[#1e293b] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div className="pt-4 border-t border-[#E5E2DA] grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
           <div className="lg:col-span-5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#cbd5e1]">
+            <div className="flex items-center justify-between text-xs gap-2">
+              <span className="font-medium text-[#52525B]">
                 CBSE Qualifying Readiness (Target: 60% / 90 of 150)
               </span>
               <span
-                className={`font-semibold tabular-nums ${
-                  isQualifying ? 'text-[#34d399]' : 'text-[#fbbf24]'
+                className={`font-semibold tabular-nums shrink-0 ${
+                  isQualifying ? 'text-[#15803D]' : 'text-[#B45309]'
                 }`}
               >
                 {loading ? '—' : hasAttempts ? `${avgScorePct}%` : 'Not benchmarked'}
               </span>
             </div>
-            <div className="relative h-2.5 w-full rounded-full bg-[#1e293b] overflow-hidden">
+            <div className="relative h-2.5 w-full rounded-full bg-[#ECEAE2] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${
-                  isQualifying ? 'bg-[#10b981]' : 'bg-[#3b82f6]'
+                  isQualifying ? 'bg-[#15803D]' : 'bg-[#0F766E]'
                 }`}
                 style={{ width: `${Math.min(100, hasAttempts ? avgScorePct : 0)}%` }}
               />
               {/* 60% qualifying marker */}
               <div
-                className="absolute top-0 bottom-0 w-0.5 bg-[#fbbf24]"
+                className="absolute top-0 bottom-0 w-0.5 bg-[#B45309]"
                 style={{ left: '60%' }}
                 title="60% CBSE CTET Qualifying Mark"
               />
             </div>
-            <p className="text-[11px] text-[#94a3b8]">
+            <p className="text-[11px] text-[#71717A]">
               {!hasAttempts
                 ? 'Take your first timed sprint or full CBT mock to establish your baseline score.'
                 : isQualifying
@@ -467,28 +467,28 @@ export function CtetHub() {
             </p>
           </div>
 
-          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-lg bg-[#1e293b]/80 border border-[#334155]/70 px-3.5 py-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Completed</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+          <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="rounded-lg bg-[#F7F6F2] border border-[#E5E2DA] px-3.5 py-2.5">
+              <p className="text-[11px] text-[#71717A]">Completed</p>
+              <p className="mt-0.5 text-lg font-semibold text-[#18181B] tabular-nums">
                 {loading ? '—' : progress?.totalAttempts ?? 0}
               </p>
             </div>
-            <div className="rounded-lg bg-[#1e293b]/80 border border-[#334155]/70 px-3.5 py-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Accuracy</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+            <div className="rounded-lg bg-[#F7F6F2] border border-[#E5E2DA] px-3.5 py-2.5">
+              <p className="text-[11px] text-[#71717A]">Accuracy</p>
+              <p className="mt-0.5 text-lg font-semibold text-[#18181B] tabular-nums">
                 {loading ? '—' : `${progress?.overallAccuracyPct ?? 0}%`}
               </p>
             </div>
-            <div className="rounded-lg bg-[#1e293b]/80 border border-[#334155]/70 px-3.5 py-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Answered</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+            <div className="rounded-lg bg-[#F7F6F2] border border-[#E5E2DA] px-3.5 py-2.5">
+              <p className="text-[11px] text-[#71717A]">Answered</p>
+              <p className="mt-0.5 text-lg font-semibold text-[#18181B] tabular-nums">
                 {loading ? '—' : progress?.totalQuestionsAnswered ?? 0}
               </p>
             </div>
-            <div className="rounded-lg bg-[#1e293b]/80 border border-[#334155]/70 px-3.5 py-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Study Time</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+            <div className="rounded-lg bg-[#F7F6F2] border border-[#E5E2DA] px-3.5 py-2.5">
+              <p className="text-[11px] text-[#71717A]">Study Time</p>
+              <p className="mt-0.5 text-lg font-semibold text-[#18181B] tabular-nums">
                 {loading ? '—' : formatDurationMs(progress?.totalTimeSpentMs ?? 0)}
               </p>
             </div>
