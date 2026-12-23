@@ -10,10 +10,13 @@ import {
   CheckSquare,
   FileArchive,
   BookOpen,
+  BarChart3,
   ChevronDown,
   UserCheck,
-  Sparkles,
+  Shield,
   LogOut,
+  Menu,
+  X,
 } from 'lucide-react';
 import { SubjectId, SUBJECT_METADATA } from '@paperforge/shared';
 import { useAuth } from '../auth/AuthProvider';
@@ -34,6 +37,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { user, role, isAdmin, signOut, isLoading } = useAuth();
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingReviewCount, setPendingReviewCount] = useState<number>(0);
 
   // Enforce authentication redirect
@@ -42,6 +46,11 @@ export const AppShell: React.FC<AppShellProps> = ({
       router.push('/login');
     }
   }, [isLoading, user, router]);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
 
   // Dynamically fetch pending review queue count
   useEffect(() => {
@@ -57,7 +66,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         // ignore network error
       }
     };
-    // Debounce: only fetch once per navigation, not on every render cycle
     const timer = setTimeout(() => {
       fetchPendingReviews();
     }, 300);
@@ -70,6 +78,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (e.key === 'Escape') {
         setSubjectMenuOpen(false);
         setUserMenuOpen(false);
+        setMobileNavOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -80,6 +89,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     { label: 'Teacher Resource Hub', href: '/sg', icon: FileSpreadsheet },
     { label: 'SG Dashboard', href: '/sg/dashboard', icon: LayoutDashboard },
     { label: 'Question Bank', href: '/sg/questions', icon: Layers },
+    { label: 'Syllabus Analytics', href: '/sg/analytics', icon: BarChart3 },
     ...(isAdmin
       ? [
           {
@@ -93,7 +103,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       : []),
     { label: 'Syllabus Explorer', href: '/sg/syllabus', icon: BookOpen },
     ...(isAdmin
-      ? [{ label: 'Admin Console', href: '/dashboard', icon: Sparkles }]
+      ? [{ label: 'Admin Console', href: '/dashboard', icon: Shield }]
       : []),
   ];
 
@@ -104,7 +114,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <div className="flex h-screen w-full bg-chassis text-[#dee2f1] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 rounded-full border-2 border-primary-cyan border-t-transparent animate-spin" />
-          <p className="text-xs font-mono text-[#94a3b8]">Verifying authentication session...</p>
+          <p className="text-xs text-[#94a3b8]">Verifying authentication session...</p>
         </div>
       </div>
     );
@@ -114,14 +124,13 @@ export const AppShell: React.FC<AppShellProps> = ({
     return null;
   }
 
-  return (
-    <div className="flex h-screen w-full bg-chassis text-[#dee2f1] overflow-hidden">
-      {/* Persistent Left Sidebar */}
-      <aside className="no-print w-60 flex-shrink-0 bg-surface-1 border-r border-border-subdued flex flex-col justify-between z-20">
-        <div>
-          {/* Brand Header with PaperForge Mark SVG */}
-          <div className="h-16 flex items-center px-4 gap-3 border-b border-border-subdued">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="30" height="30" className="flex-shrink-0" aria-hidden="true">
+  const sidebarContent = (
+    <>
+      <div>
+        {/* Brand Header with PaperForge Mark SVG */}
+        <div className="h-14 flex items-center justify-between px-4 border-b border-border-subdued">
+          <div className="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="28" height="28" className="flex-shrink-0" aria-hidden="true">
               <rect width="40" height="40" rx="6" fill="#111827"/>
               <path d="M11 9H23L29 15V31H11V9Z" stroke="#00E5FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="#0c131d"/>
               <path d="M23 9V15H29" stroke="#00E5FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -132,69 +141,102 @@ export const AppShell: React.FC<AppShellProps> = ({
             </svg>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-sm text-[#f1f5f9] tracking-tight">PaperForge</span>
-                <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-[#171c26] text-primary-cyan border border-primary-cyan/30">H2</span>
+                <span className="font-semibold text-sm text-[#f1f5f9] tracking-tight">PaperForge</span>
+                <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-surface-2 text-primary-cyan border border-primary-cyan/30">H2</span>
               </div>
-              <p className="text-[10px] text-[#94a3b8] font-mono uppercase tracking-wider">A-Level Foundry</p>
+              <p className="text-[11px] text-[#94a3b8]">GCE A-Level</p>
             </div>
           </div>
 
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1" aria-label="Main Navigation">
-            <div className="px-3 py-2 text-[10px] font-mono uppercase tracking-wider text-[#94a3b8]">
-              Core Workflows
-            </div>
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center justify-between px-3 py-2 rounded text-xs transition-all ${
-                    isActive
-                      ? 'bg-surface-2 text-primary-cyan font-medium border-l-2 border-primary-cyan'
-                      : 'text-[#94a3b8] hover:bg-surface-2 hover:text-[#f1f5f9]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon size={16} className={isActive ? 'text-primary-cyan' : 'text-[#94a3b8]'} />
-                    <span>{item.label}</span>
-                  </div>
-                  {item.badge && (
-                    <span
-                      aria-label={`${item.badge} pending review items`}
-                      className="text-[10px] font-mono bg-status-warning/20 text-status-warning border border-status-warning/40 px-1.5 py-0.5 rounded-full"
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation menu"
+            className="md:hidden p-1 rounded text-[#94a3b8] hover:text-[#f1f5f9] hover:bg-surface-2"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        {/* Bottom Curriculum Badge */}
-        <div className="p-3 border-t border-border-subdued bg-[#0c1017]">
-          <div className="p-2.5 rounded bg-surface-2 border border-border-subdued/80">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#f1f5f9]">
-              <Sparkles size={14} className="text-primary-cyan" />
-              <span>Singapore MOE Aligned</span>
-            </div>
-            <p className="text-[11px] text-[#64748b] mt-1">
-              16 JCs • Standardized Cambridge layout & verified solutions
-            </p>
-          </div>
-        </div>
+        {/* Navigation Links */}
+        <nav className="p-3 space-y-1" aria-label="Main Navigation">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex items-center justify-between px-3 py-2 rounded text-xs transition-colors ${
+                  isActive
+                    ? 'bg-surface-2 text-primary-cyan font-medium border-l-2 border-primary-cyan'
+                    : 'text-[#94a3b8] hover:bg-surface-2 hover:text-[#f1f5f9]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Icon size={15} className={isActive ? 'text-primary-cyan' : 'text-[#94a3b8]'} />
+                  <span>{item.label}</span>
+                </div>
+                {item.badge && (
+                  <span
+                    aria-label={`${item.badge} pending review items`}
+                    className="text-[10px] font-mono tabular-nums bg-status-warning/20 text-status-warning border border-status-warning/40 px-1.5 py-0.5 rounded-full"
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Restrained Hairline Footer */}
+      <div className="px-4 py-3 border-t border-border-subdued text-[11px] text-[#64748b]">
+        <div className="text-[#94a3b8] font-medium">Singapore GCE A-Level</div>
+        <div>SEAB Syllabi</div>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="flex h-screen w-full bg-chassis text-[#dee2f1] overflow-hidden">
+      {/* Desktop Persistent Left Sidebar */}
+      <aside className="no-print hidden md:flex w-60 flex-shrink-0 bg-surface-1 border-r border-border-subdued flex-col justify-between z-20">
+        {sidebarContent}
       </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileNavOpen && (
+        <div className="no-print fixed inset-0 z-40 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/60"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative w-64 max-w-[80vw] bg-surface-1 border-r border-border-subdued flex flex-col justify-between z-50">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Header */}
-        <header className="no-print h-14 bg-surface-1 border-b border-border-subdued flex items-center justify-between px-6 z-10">
-          <div className="flex items-center gap-4">
+        <header className="no-print h-14 bg-surface-1 border-b border-border-subdued flex items-center justify-between px-4 sm:px-6 z-10">
+          <div className="flex items-center gap-3">
+            {/* Mobile Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
+              className="md:hidden p-1.5 rounded border border-border-subdued bg-surface-2 text-[#cbd5e1] hover:text-[#f1f5f9]"
+            >
+              <Menu size={16} />
+            </button>
+
             {/* Subject Switcher */}
             <div className="relative">
               <button
@@ -264,7 +306,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <div className="w-8 h-8 rounded-full bg-surface-2 border border-primary-cyan/40 flex items-center justify-center text-primary-cyan">
                   <UserCheck size={16} />
                 </div>
-                <div className="text-right">
+                <div className="hidden sm:block text-right">
                   <div className="flex items-center gap-1.5 justify-end">
                     <span className="text-xs font-medium text-[#f1f5f9]">{user.name}</span>
                     <span
@@ -282,12 +324,12 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-surface-2 border border-border-active rounded-lg shadow-2xl p-2 z-50 space-y-2">
+                <div className="absolute right-0 mt-2 w-64 bg-surface-2 border border-border-active rounded-lg shadow-xl p-2 z-50 space-y-2">
                   <div className="p-2 border-b border-border-subdued">
                     <div className="text-xs font-semibold text-[#f1f5f9]">{user.name}</div>
                     <div className="text-[11px] font-mono text-[#94a3b8]">{user.email}</div>
                     <div className="mt-1 inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-surface-1 border border-border-subdued text-primary-cyan">
-                      Assigned Role: {role}
+                      Role: {role}
                     </div>
                   </div>
 
