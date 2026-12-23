@@ -184,17 +184,19 @@ export function TopicalPractice() {
 
   // Reset subject/chapter if they no longer belong to the active paper/stream
   useEffect(() => {
+    if (loadingSyllabus || syllabus.length === 0) return;
     if (subjectId !== 'ALL' && !availableSubjects.some((s) => s.id === subjectId)) {
       setSubjectId('ALL');
       setChapterId('ALL');
     }
-  }, [availableSubjects, subjectId]);
+  }, [loadingSyllabus, syllabus.length, availableSubjects, subjectId]);
 
   useEffect(() => {
+    if (loadingSyllabus || syllabus.length === 0) return;
     if (chapterId !== 'ALL' && !availableChapters.some((c) => c.id === chapterId)) {
       setChapterId('ALL');
     }
-  }, [availableChapters, chapterId]);
+  }, [loadingSyllabus, syllabus.length, availableChapters, chapterId]);
 
   const subjectLookup = useMemo(() => {
     const map = new Map<string, string>();
@@ -277,7 +279,7 @@ export function TopicalPractice() {
 
     setSavingOption(true);
     setErrorMsg(null);
-    const elapsedMs = Math.max(1000, Date.now() - questionShownAtRef.current);
+    const elapsedMs = Math.min(3_600_000, Math.max(1000, Date.now() - questionShownAtRef.current));
 
     try {
       const patchRes = await fetch(
