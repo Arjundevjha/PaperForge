@@ -297,3 +297,254 @@ test('ingestCompetitivePack validates packs, deduplicates by textHash, supports 
     },
   );
 });
+
+test('SupabaseCompetitiveRepository avoids over-fetching on response updates, orders submit writes with optimistic lock, and cleans up orphaned attempts', async () => {
+  const { SupabaseCompetitiveRepository } = await import(
+    '../apps/web/src/lib/supabase/competitive-repo.ts'
+  );
+  const { AttemptError, buildCtetStarterSeed } = await import(
+    '../packages/competitive/src/index.ts'
+  );
+
+  const seed = buildCtetStarterSeed();
+  const sampleQuestion = seed.questions[0];
+
+  const sampleAttemptRow = {
+    id: 'att-1',
+    user_id: 'user-1',
+    exam_id: 'ctet',
+    mode: 'TOPICAL_PRACTICE',
+    paper_id: null,
+    paper_code: sampleQuestion.paperCode,
+    title: 'Test Attempt',
+    config: { durationMinutes: 15 },
+    status: 'IN_PROGRESS',
+    started_at: '2026-12-23T00:00:00.000Z',
+    submitted_at: null,
+    total_time_ms: 0,
+    score: null,
+    max_score: 1,
+    correct_count: 0,
+    incorrect_count: 0,
+    unattempted_count: 1,
+    org_id: null,
+  };
+
+  const sampleResponseRow = {
+    id: 'resp-1',
+    attempt_id: 'att-1',
+    question_id: sampleQuestion.id,
+    position: 1,
+    selected_option: null,
+    is_correct: null,
+    palette_state: 'NOT_VISITED',
+    time_spent_ms: 0,
+    visit_count: 0,
+    mistake_tag: null,
+    user_note: null,
+    reviewed_at: null,
+  };
+
+  const sampleQuestionRow = {
+    id: sampleQuestion.id,
+    exam_id: sampleQuestion.examId,
+    paper_id: sampleQuestion.paperId,
+    paper_code: sampleQuestion.paperCode,
+    subject_id: sampleQuestion.subjectId,
+    chapter_id: sampleQuestion.chapterId,
+    topic: sampleQuestion.topic,
+    question_number: sampleQuestion.questionNumber,
+    question_type: sampleQuestion.questionType,
+    difficulty: sampleQuestion.difficulty,
+    marks: sampleQuestion.marks,
+    negative_marks: sampleQuestion.negativeMarks,
+    content: sampleQuestion.content,
+    correct_option: sampleQuestion.correctOption,
+    diagram_url: sampleQuestion.diagramUrl,
+    source_citation: sampleQuestion.sourceCitation,
+    text_hash: sampleQuestion.textHash,
+    status: sampleQuestion.status,
+    org_id: sampleQuestion.orgId,
+    created_at: sampleQuestion.createdAt,
+    updated_at: sampleQuestion.updatedAt,
+  };
+
+  // Helper to build a chainable mock Supabase client that records every operation
+  function createMockClient(handlers) {
+    const ops = [];
+    const client = {
+      ops,
+      from(table) {
+        const ctx = { table, action: null, columns: null, eqs: {}, ins: {}, payload: null };
+        const execute = () => {
+          ops.push({ ...ctx, eqs: { ...ctx.eqs } });
+          return Promise.resolve(handlers(ctx));
+        };
+        const builder = {
+          select(cols) {
+            if (!ctx.action) ctx.action = 'select';
+            ctx.columns = cols;
+            return builder;
+          },
+          insert(payload) {
+            ctx.action = 'insert';
+            ctx.payload = payload;
+            return builder;
+          },
+          update(payload) {
+            ctx.action = 'update';
+            ctx.payload = payload;
+            return builder;
+          },
+          upsert(payload) {
+            ctx.action = 'upsert';
+            ctx.payload = payload;
+            return builder;
+          },
+          delete() {
+            ctx.action = 'delete';
+            return builder;
+          },
+          eq(col, val) {
+            ctx.eqs[col] = val;
+            return builder;
+          },
+          in(col, vals) {
+            ctx.ins[col] = vals;
+            return builder;
+          },
+          order() {
+            return builder;
+          },
+          maybeSingle: execute,
+          single: execute,
+          then(resolveFn, rejectFn) {
+            return execute().then(resolveFn, rejectFn);
+          },
+        };
+        return builder;
+      },
+    };
+    return client;
+  }
+
+  // 1. updateAttemptResponse & tagAttemptResponseMistake must NOT query competitive_questions
+  const hotPathClient = createMockClient((ctx) => {
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'select') {
+      return { data: { id: 'att-1', user_id: 'user-1', status: 'IN_PROGRESS' }, error: null };
+    }
+    if (ctx.table === 'competitive_attempt_responses' && ctx.action === 'select') {
+      return { data: sampleResponseRow, error: null };
+    }
+    if (ctx.table === 'competitive_attempt_responses' && ctx.action === 'update') {
+      return { data: { ...sampleResponseRow, ...ctx.payload }, error: null };
+    }
+    throw new Error(`Unexpected query: ${ctx.table} ${ctx.action}`);
+  });
+  const hotPathRepo = new SupabaseCompetitiveRepository(hotPathClient);
+
+  const updated = await hotPathRepo.updateAttemptResponse('att-1', 'user-1', {
+    questionId: sampleQuestion.id,
+    selectedOption: 'A',
+    paletteState: 'ANSWERED',
+    timeSpentMsDelta: 5000,
+  });
+  assert.equal(updated.selectedOption, 'A');
+  assert.equal(
+    hotPathClient.ops.some((op) => op.table === 'competitive_questions'),
+    false,
+    'updateAttemptResponse must not query competitive_questions',
+  );
+  const respSelectOp = hotPathClient.ops.find(
+    (op) => op.table === 'competitive_attempt_responses' && op.action === 'select',
+  );
+  assert.equal(respSelectOp.eqs.attempt_id, 'att-1');
+  assert.equal(respSelectOp.eqs.question_id, sampleQuestion.id);
+
+  hotPathClient.ops.length = 0;
+  const tagged = await hotPathRepo.tagAttemptResponseMistake('att-1', 'user-1', {
+    questionId: sampleQuestion.id,
+    mistakeTag: 'SILLY_MISTAKE',
+    userNote: 'Rushed read',
+  });
+  assert.equal(tagged.mistakeTag, 'SILLY_MISTAKE');
+  assert.equal(
+    hotPathClient.ops.some((op) => op.table === 'competitive_questions'),
+    false,
+    'tagAttemptResponseMistake must not query competitive_questions',
+  );
+
+  // 2. submitAttempt writes responses BEFORE updating attempt with optimistic lock, and throws on lock miss
+  let simulateRaceMiss = false;
+  const submitClient = createMockClient((ctx) => {
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'select') {
+      return { data: sampleAttemptRow, error: null };
+    }
+    if (ctx.table === 'competitive_attempt_responses' && ctx.action === 'select') {
+      return { data: [{ ...sampleResponseRow, selected_option: sampleQuestion.correctOption }], error: null };
+    }
+    if (ctx.table === 'competitive_questions' && ctx.action === 'select') {
+      return { data: [sampleQuestionRow], error: null };
+    }
+    if (ctx.table === 'competitive_attempt_responses' && ctx.action === 'upsert') {
+      return { data: null, error: null };
+    }
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'update') {
+      return { data: simulateRaceMiss ? null : { id: 'att-1' }, error: null };
+    }
+    throw new Error(`Unexpected query: ${ctx.table} ${ctx.action}`);
+  });
+  const submitRepo = new SupabaseCompetitiveRepository(submitClient);
+
+  const submitted = await submitRepo.submitAttempt('att-1', 'user-1');
+  assert.equal(submitted.attempt.status, 'SUBMITTED');
+  const writeOps = submitClient.ops.filter((op) => op.action === 'upsert' || op.action === 'update');
+  assert.equal(writeOps.length, 2);
+  assert.equal(writeOps[0].table, 'competitive_attempt_responses', 'Responses must be written first');
+  assert.equal(writeOps[1].table, 'competitive_attempts', 'Attempt status update must happen second');
+  assert.equal(writeOps[1].eqs.status, 'IN_PROGRESS', 'Attempt update must use optimistic lock');
+
+  simulateRaceMiss = true;
+  await assert.rejects(
+    () => submitRepo.submitAttempt('att-1', 'user-1'),
+    (err) => err instanceof AttemptError && err.code === 'ATTEMPT_ALREADY_SUBMITTED',
+  );
+
+  // 3. createAttempt cleans up orphaned competitive_attempts row if response insert fails
+  let insertedAttemptId = null;
+  const cleanupClient = createMockClient((ctx) => {
+    if (ctx.table === 'competitive_questions' && ctx.action === 'select') {
+      return { data: [sampleQuestionRow], error: null };
+    }
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'insert') {
+      insertedAttemptId = ctx.payload.id;
+      return { data: null, error: null };
+    }
+    if (ctx.table === 'competitive_attempt_responses' && ctx.action === 'insert') {
+      return { data: null, error: { message: 'simulated response insert failure' } };
+    }
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'delete') {
+      return { data: null, error: null };
+    }
+    throw new Error(`Unexpected query: ${ctx.table} ${ctx.action}`);
+  });
+  const cleanupRepo = new SupabaseCompetitiveRepository(cleanupClient);
+
+  await assert.rejects(
+    () =>
+      cleanupRepo.createAttempt({
+        userId: 'user-1',
+        examId: 'ctet',
+        mode: 'TOPICAL_PRACTICE',
+        paperCode: sampleQuestion.paperCode,
+        subjectIds: [sampleQuestion.subjectId],
+        questionCount: 1,
+      }),
+    /simulated response insert failure/,
+  );
+  const deleteOp = cleanupClient.ops.find(
+    (op) => op.table === 'competitive_attempts' && op.action === 'delete',
+  );
+  assert.ok(deleteOp, 'Failed createAttempt must delete the orphaned attempt row');
+  assert.equal(deleteOp.eqs.id, insertedAttemptId);
+});

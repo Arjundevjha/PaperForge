@@ -547,6 +547,10 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       .from('competitive_attempt_responses')
       .insert(responses.map(toResponseRow));
     if (respErr) {
+      await this.client
+        .from('competitive_attempts')
+        .delete()
+        .eq('id', attemptId);
       throw new Error(`Failed to create competitive attempt responses: ${respErr.message}`);
     }
 
@@ -599,6 +603,52 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
     return ((data ?? []) as AttemptRow[]).map(mapAttemptRow);
   }
 
+  private async loadOwnedAttemptAndResponse(
+    attemptId: string,
+    userId: string,
+    questionId: string,
+    opts?: { requireInProgress?: boolean },
+  ): Promise<CompetitiveAttemptResponse> {
+    const { data: attemptData, error: attemptErr } = await this.client
+      .from('competitive_attempts')
+      .select('id, user_id, status')
+      .eq('id', attemptId)
+      .maybeSingle();
+    if (attemptErr) {
+      throw new Error(`Failed to fetch competitive attempt: ${attemptErr.message}`);
+    }
+    if (!attemptData) {
+      throw new AttemptError('NOT_FOUND', `Attempt ${attemptId} not found.`);
+    }
+    const attemptMeta = attemptData as { id: string; user_id: string; status: string };
+    if (attemptMeta.user_id !== userId) {
+      throw new AttemptError('FORBIDDEN', 'You do not have access to this attempt.');
+    }
+    if (opts?.requireInProgress && attemptMeta.status === 'SUBMITTED') {
+      throw new AttemptError(
+        'ATTEMPT_ALREADY_SUBMITTED',
+        `Attempt ${attemptId} has already been submitted and cannot be modified.`,
+      );
+    }
+
+    const { data: respData, error: respErr } = await this.client
+      .from('competitive_attempt_responses')
+      .select('*')
+      .eq('attempt_id', attemptId)
+      .eq('question_id', questionId)
+      .maybeSingle();
+    if (respErr) {
+      throw new Error(`Failed to fetch attempt response: ${respErr.message}`);
+    }
+    if (!respData) {
+      throw new AttemptError(
+        'NOT_FOUND',
+        `Question ${questionId} is not part of attempt ${attemptId}.`,
+      );
+    }
+    return mapResponseRow(respData as ResponseRow);
+  }
+
   async updateAttemptResponse(
     attemptId: string,
     userId: string,
@@ -612,24 +662,12 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       );
     }
 
-    const bundle = await this.getAttemptById(attemptId, userId);
-    if (!bundle) {
-      throw new AttemptError('NOT_FOUND', `Attempt ${attemptId} not found.`);
-    }
-    if (bundle.attempt.status === 'SUBMITTED') {
-      throw new AttemptError(
-        'ATTEMPT_ALREADY_SUBMITTED',
-        `Attempt ${attemptId} has already been submitted and cannot be modified.`,
-      );
-    }
-
-    const current = bundle.responses.find((r) => r.questionId === parsed.data.questionId);
-    if (!current) {
-      throw new AttemptError(
-        'NOT_FOUND',
-        `Question ${parsed.data.questionId} is not part of attempt ${attemptId}.`,
-      );
-    }
+    const current = await this.loadOwnedAttemptAndResponse(
+      attemptId,
+      userId,
+      parsed.data.questionId,
+      { requireInProgress: true },
+    );
 
     const nextTimeSpentMs =
       parsed.data.timeSpentMs !== undefined
@@ -681,18 +719,11 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       );
     }
 
-    const bundle = await this.getAttemptById(attemptId, userId);
-    if (!bundle) {
-      throw new AttemptError('NOT_FOUND', `Attempt ${attemptId} not found.`);
-    }
-
-    const current = bundle.responses.find((r) => r.questionId === parsed.data.questionId);
-    if (!current) {
-      throw new AttemptError(
-        'NOT_FOUND',
-        `Question ${parsed.data.questionId} is not part of attempt ${attemptId}.`,
-      );
-    }
+    const current = await this.loadOwnedAttemptAndResponse(
+      attemptId,
+      userId,
+      parsed.data.questionId,
+    );
 
     const nextUserNote =
       parsed.data.userNote !== undefined ? parsed.data.userNote : current.userNote;
@@ -742,7 +773,14 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       totalTimeMs: scored.totalTimeMs,
     };
 
-    const { error: attemptErr } = await this.client
+    const { error: respErr } = await this.client
+      .from('competitive_attempt_responses')
+      .upsert(scored.scoredResponses.map(toResponseRow), { onConflict: 'id' });
+    if (respErr) {
+      throw new Error(`Failed to save scored responses: ${respErr.message}`);
+    }
+
+    const { data: lockedAttempt, error: attemptErr } = await this.client
       .from('competitive_attempts')
       .update({
         status: finalizedAttempt.status,
@@ -754,16 +792,18 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
         unattempted_count: finalizedAttempt.unattemptedCount,
         total_time_ms: finalizedAttempt.totalTimeMs,
       })
-      .eq('id', attemptId);
+      .eq('id', attemptId)
+      .eq('status', 'IN_PROGRESS')
+      .select('id')
+      .maybeSingle();
     if (attemptErr) {
       throw new Error(`Failed to finalize competitive attempt: ${attemptErr.message}`);
     }
-
-    const { error: respErr } = await this.client
-      .from('competitive_attempt_responses')
-      .upsert(scored.scoredResponses.map(toResponseRow), { onConflict: 'id' });
-    if (respErr) {
-      throw new Error(`Failed to save scored responses: ${respErr.message}`);
+    if (!lockedAttempt) {
+      throw new AttemptError(
+        'ATTEMPT_ALREADY_SUBMITTED',
+        `Attempt ${attemptId} has already been submitted.`,
+      );
     }
 
     const analysis = buildAttemptAnalysis(
