@@ -1,21 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { RefreshCw, ArrowRight } from 'lucide-react';
 import {
-  Activity,
-  FileCheck2,
-  FileSearch,
-  RefreshCw,
-  AlertTriangle,
-  Copy,
-  Clock,
-  CheckCircle2,
-  Database,
-  Cpu,
-  Layers,
-  ArrowRight,
-} from 'lucide-react';
-import { SourceDocument, ReviewItem, Worksheet, Question } from '@paperforge/shared';
+  SourceDocument,
+  ReviewItem,
+  Worksheet,
+  Question,
+  SubjectId,
+  SUBJECT_METADATA,
+  SINGAPORE_SCHOOLS,
+  SingaporeSchoolCode,
+} from '@paperforge/shared';
 
 export interface DashboardOverviewProps {
   sources: SourceDocument[];
@@ -25,6 +22,12 @@ export interface DashboardOverviewProps {
   onRefresh?: () => void;
 }
 
+const STATUS_STYLE: Record<string, string> = {
+  READY: 'text-status-approved border-status-approved/30 bg-status-approved/10',
+  REVIEW_REQUIRED: 'text-status-warning border-status-warning/30 bg-status-warning/10',
+  FAILED: 'text-status-error border-status-error/30 bg-status-error/10',
+};
+
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   sources,
   questions,
@@ -33,223 +36,330 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onRefresh,
 }) => {
   const [syncing, setSyncing] = useState(false);
-  const [lastSyncTime, setLastSyncTime] = useState(
-    new Date().toLocaleString('en-SG', { timeZone: 'Asia/Singapore' }) + ' SGT'
+  const [syncNotice, setSyncNotice] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+
+  const pendingReview = useMemo(
+    () => reviewItems.filter((r) => r.status === 'PENDING').length,
+    [reviewItems]
   );
 
-  const pendingReview = reviewItems.filter((r) => r.status === 'PENDING').length;
+  const subjectDistribution = useMemo(() => {
+    const counts = new Map<SubjectId, { total: number; ready: number; flagged: number }>();
+    for (const key of Object.keys(SUBJECT_METADATA) as SubjectId[]) {
+      counts.set(key, { total: 0, ready: 0, flagged: 0 });
+    }
+    for (const q of questions) {
+      const entry = counts.get(q.subject);
+      if (!entry) continue;
+      entry.total += 1;
+      if (q.status === 'READY' || q.status === 'PUBLISHED') entry.ready += 1;
+      if (q.status === 'FLAGGED') entry.flagged += 1;
+    }
+    return (Object.keys(SUBJECT_METADATA) as SubjectId[]).map((id) => ({
+      meta: SUBJECT_METADATA[id],
+      ...(counts.get(id) ?? { total: 0, ready: 0, flagged: 0 }),
+    }));
+  }, [questions]);
+
+  const schoolDistribution = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const q of questions) {
+      const code = q.provenance?.school;
+      if (!code) continue;
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([code, count]) => ({
+        code,
+        name: SINGAPORE_SCHOOLS[code as SingaporeSchoolCode]?.name ?? code,
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  }, [questions]);
+
+  const sourceStatusSummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of sources) {
+      counts.set(s.status, (counts.get(s.status) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [sources]);
+
+  const readyQuestionCount = useMemo(
+    () => questions.filter((q) => q.status === 'READY' || q.status === 'PUBLISHED').length,
+    [questions]
+  );
+
+  const flaggedQuestionCount = useMemo(
+    () => questions.filter((q) => q.status === 'FLAGGED').length,
+    [questions]
+  );
 
   const handleTriggerSync = async () => {
     setSyncing(true);
+    setSyncNotice(null);
     try {
-      await fetch('/api/sources', {
+      const res = await fetch('/api/sources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'sync' }),
       });
-      setLastSyncTime(new Date().toLocaleString('en-SG', { timeZone: 'Asia/Singapore' }) + ' SGT');
-      if (onRefresh) onRefresh();
-    } catch (err) {
-      console.error('Failed to trigger bucket reprocess:', err);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setSyncNotice({ type: 'error', text: data.error || 'Failed to synchronize sources.' });
+      } else {
+        setSyncNotice({
+          type: 'ok',
+          text: `Synchronized ${data.count ?? sources.length} sources and ${data.totalQuestions ?? questions.length} questions.`,
+        });
+        if (onRefresh) onRefresh();
+      }
+    } catch {
+      setSyncNotice({ type: 'error', text: 'Network error while synchronizing sources.' });
     } finally {
       setSyncing(false);
     }
   };
 
-  const totalPapers = sources.length || 928;
-  const totalQuestions = questions.length || 1390;
-
-  const stages = [
-    { name: 'DISCOVERED', count: totalPapers, unit: 'Papers', active: false },
-    { name: 'PARSING', count: totalPapers, unit: 'Papers', active: false },
-    { name: 'SEGMENTING', count: totalPapers, unit: 'Papers', active: false },
-    { name: 'MATCHING', count: totalQuestions, unit: 'Answers', active: false },
-    { name: 'CLASSIFYING', count: totalQuestions, unit: 'Questions', active: false },
-    { name: 'DEDUPLICATING', count: 12, unit: 'Variants', active: false },
-    { name: 'READY', count: totalQuestions, unit: 'Ready', active: true },
-  ];
-
-
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      {/* Top Banner & Sync Control */}
-      <div className="flex items-center justify-between">
+    <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-8">
+      {/* Header & Primary Action */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border-subdued pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-[#f1f5f9] tracking-tight">
-            PaperForge Telemetry Dashboard
+          <h1 className="text-xl font-semibold text-[#f1f5f9] tracking-tight">
+            Singapore GCE A-Level Overview
           </h1>
-          <p className="text-xs text-[#94a3b8] mt-1 font-mono">
-            Automated Ingestion Pipeline • Singapore Junior College Examination Series
+          <p className="text-xs text-[#94a3b8] mt-1">
+            Live inventory of ingested Junior College papers, classified questions, and review items.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="px-3 py-1.5 rounded bg-surface-2 border border-border-subdued text-xs font-mono text-[#cbd5e1] flex items-center gap-2">
-            <Clock size={14} className="text-primary-cyan" />
-            <span>Cadence: 90 Days • Last: {lastSyncTime}</span>
-          </div>
+        <button
+          onClick={handleTriggerSync}
+          disabled={syncing}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded bg-primary-cyan hover:bg-primary-hover text-[#090e18] text-xs font-semibold transition-colors disabled:opacity-50 self-start sm:self-auto"
+        >
+          <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
+          <span>{syncing ? 'Syncing Sources...' : 'Trigger Reprocess'}</span>
+        </button>
+      </div>
 
-          <button
-            onClick={handleTriggerSync}
-            disabled={syncing}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-primary-cyan hover:bg-primary-hover text-[#090e18] text-xs font-semibold shadow-cyan-glow transition-all disabled:opacity-50"
+      {syncNotice && (
+        <div
+          className={`px-3.5 py-2.5 rounded border text-xs ${
+            syncNotice.type === 'ok'
+              ? 'bg-status-approved/10 border-status-approved/30 text-status-approved'
+              : 'bg-status-error/10 border-status-error/30 text-status-error'
+          }`}
+        >
+          {syncNotice.text}
+        </div>
+      )}
+
+      {/* 4-Cell Hairline Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-border-subdued border border-border-subdued rounded-lg overflow-hidden">
+        <div className="p-4 bg-surface-1">
+          <div className="text-xs text-[#94a3b8]">Sources</div>
+          <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-[#f1f5f9]">
+            {sources.length.toLocaleString()}
+          </div>
+          <div className="mt-1 text-[11px] text-[#64748b]">
+            {sources.length === 1 ? '1 paper ingested' : `${sources.length.toLocaleString()} papers ingested`}
+          </div>
+        </div>
+
+        <div className="p-4 bg-surface-1">
+          <div className="text-xs text-[#94a3b8]">Questions</div>
+          <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-[#f1f5f9]">
+            {questions.length.toLocaleString()}
+          </div>
+          <div className="mt-1 text-[11px] text-[#64748b] tabular-nums">
+            {readyQuestionCount.toLocaleString()} ready{flaggedQuestionCount > 0 ? ` · ${flaggedQuestionCount.toLocaleString()} flagged` : ''}
+          </div>
+        </div>
+
+        <div className="p-4 bg-surface-1">
+          <div className="text-xs text-[#94a3b8]">Worksheets</div>
+          <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-[#f1f5f9]">
+            {worksheets.length.toLocaleString()}
+          </div>
+          <div className="mt-1 text-[11px] text-[#64748b]">
+            Compiled practice sets
+          </div>
+        </div>
+
+        <div className="p-4 bg-surface-1">
+          <div className="text-xs text-[#94a3b8]">Pending Review</div>
+          <div
+            className={`mt-1.5 text-2xl font-semibold font-mono tabular-nums ${
+              pendingReview > 0 ? 'text-status-warning' : 'text-[#f1f5f9]'
+            }`}
           >
-            <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
-            <span>{syncing ? 'Syncing Sources...' : 'Trigger Reprocess'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-5 gap-4">
-        <div className="p-4 rounded-lg bg-surface-1 border border-border-subdued space-y-1">
-          <div className="flex items-center justify-between text-[#94a3b8] text-xs">
-            <span>Ingested Source Papers</span>
-            <FileCheck2 size={16} className="text-primary-cyan" />
+            {pendingReview.toLocaleString()}
           </div>
-          <div className="text-2xl font-bold font-mono text-[#f1f5f9]">
-            {sources.length}
-          </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
-            Across 16 Singapore JCs
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-surface-1 border border-border-subdued space-y-1">
-          <div className="flex items-center justify-between text-[#94a3b8] text-xs">
-            <span>Classified Questions</span>
-            <FileSearch size={16} className="text-turquoise" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-[#f1f5f9]">
-            {questions.length}
-          </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
-            100% Provenance Linked
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-surface-1 border border-border-subdued space-y-1">
-          <div className="flex items-center justify-between text-[#94a3b8] text-xs">
-            <span>Worksheets Published</span>
-            <Layers size={16} className="text-cobalt" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-[#f1f5f9]">
-            {worksheets.length}
-          </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
-            Frozen manifest versions
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-surface-1 border border-border-subdued space-y-1">
-          <div className="flex items-center justify-between text-[#94a3b8] text-xs">
-            <span>Pending Review</span>
-            <AlertTriangle size={16} className="text-status-warning" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-status-warning">
-            {pendingReview}
-          </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
-            Uncertain extractions
-          </div>
-        </div>
-
-        <div className="p-4 rounded-lg bg-surface-1 border border-border-subdued space-y-1">
-          <div className="flex items-center justify-between text-[#94a3b8] text-xs">
-            <span>Duplicates Detected</span>
-            <Copy size={16} className="text-azure" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-[#f1f5f9]">
-            12
-          </div>
-          <div className="text-[11px] text-[#64748b] font-mono">
-            Variants preserved
+          <div className="mt-1 text-[11px] text-[#64748b]">
+            {pendingReview > 0 ? 'Awaiting tutor verification' : 'Queue clear'}
           </div>
         </div>
       </div>
 
-      {/* Processing Pipeline Lifecycle Stages */}
-      <div className="p-6 rounded-lg bg-surface-1 border border-border-subdued space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#f1f5f9] flex items-center gap-2">
-            <Activity size={16} className="text-primary-cyan" />
-            <span>Processing Lifecycle Stages (Architecture v1.0)</span>
-          </h2>
-          <span className="text-xs font-mono text-status-approved flex items-center gap-1">
-            <CheckCircle2 size={13} />
-            Zero Pipeline Failures
-          </span>
-        </div>
-
-        <div className="grid grid-cols-7 gap-2">
-          {stages.map((st, i) => (
-            <div
-              key={st.name}
-              className={`p-3 rounded border text-center font-mono ${
-                st.active
-                  ? 'bg-[#091a24] border-primary-cyan text-primary-cyan shadow-cyan-glow'
-                  : 'bg-surface-2 border-border-subdued text-[#94a3b8]'
-              }`}
+      {/* Main Content Grid: Subject & School Distribution + Source Processing Status */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Subject & School Distribution */}
+        <section className="lg:col-span-7 rounded-lg bg-surface-1 border border-border-subdued overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border-subdued flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#f1f5f9]">
+              Subject &amp; School Distribution
+            </h2>
+            <Link
+              href="/sg/analytics"
+              className="inline-flex items-center gap-1 text-xs text-primary-cyan hover:underline underline-offset-4"
             >
-              <div className="text-[10px] text-[#64748b]">STAGE {i + 1}</div>
-              <div className="text-xs font-semibold mt-0.5">{st.name}</div>
-              <div className="text-[11px] mt-1 text-[#cbd5e1]">{st.count.toLocaleString()} {st.unit}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Two Column Section: Recent Ingestion & System Health */}
-      <div className="grid grid-cols-2 gap-6">
-        {/* Left: Source Documents Summary — compact, no 928-element list */}
-        <div className="p-5 rounded-lg bg-surface-1 border border-border-subdued space-y-3">
-          <h3 className="text-xs font-semibold text-[#f1f5f9] uppercase tracking-wider font-mono">
-            Active Source Documents
-          </h3>
-          <div className="text-xs text-[#64748b]">
-            <span className="font-mono text-[#f1f5f9]">{sources.length}</span>
-            {sources.length === 1 ? ' paper ingested' : sources.length > 1 ? `${sources.length} papers ingested` : 'No papers yet'}
+              <span>Syllabus Analytics</span>
+              <ArrowRight size={13} />
+            </Link>
           </div>
-          <p className="mt-1">
-            <a href="/sources" className="text-primary-cyan hover:underline font-mono">
-              View All Sources →
-            </a>{' '}
-            (manage ingestion, delete papers, reprocess extractions)
-          </p>
-        </div>
 
-        {/* Right: Operational Health Diagnostics */}
-        <div className="p-5 rounded-lg bg-surface-1 border border-border-subdued space-y-4">
-          <h3 className="text-xs font-semibold text-[#f1f5f9] uppercase tracking-wider font-mono">
-            Cluster Health & Invariants
-          </h3>
-
-          <div className="space-y-2.5 text-xs">
-            <div className="p-3 rounded bg-surface-2 border border-border-subdued flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#cbd5e1]">
-                <Database size={15} className="text-primary-cyan" />
-                <span>PostgreSQL & Drizzle ORM Schema</span>
-              </div>
-              <span className="text-status-approved font-mono">CONNECTED</span>
-            </div>
-
-            <div className="p-3 rounded bg-surface-2 border border-border-subdued flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#cbd5e1]">
-                <Cpu size={15} className="text-turquoise" />
-                <span>Worker Pool & BullMQ Pipeline</span>
-              </div>
-              <span className="text-status-approved font-mono">4 WORKERS READY</span>
-            </div>
-
-            <div className="p-3 rounded bg-surface-2 border border-border-subdued flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[#cbd5e1]">
-                <FileCheck2 size={15} className="text-cobalt" />
-                <span>Immutable Manifest Invariant Verification</span>
-              </div>
-              <span className="text-status-approved font-mono">100% SATISFIED</span>
-            </div>
+          {/* Subject Breakdown Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-surface-2/60 border-b border-border-subdued text-[#94a3b8]">
+                <tr>
+                  <th className="py-2.5 px-5 font-medium">Subject</th>
+                  <th className="py-2.5 px-4 font-medium">Syllabus</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Questions</th>
+                  <th className="py-2.5 px-5 font-medium text-right">Ready</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subdued">
+                {subjectDistribution.map(({ meta, total, ready }) => (
+                  <tr key={meta.id} className="hover:bg-surface-2/40 transition-colors">
+                    <td className="py-2.5 px-5 text-[#f1f5f9] font-medium">
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className="w-2 h-2 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: meta.themeColor }}
+                        />
+                        {meta.name}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-[#94a3b8]">
+                      {meta.syllabusCode}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-right text-[#f1f5f9]">
+                      {total.toLocaleString()}
+                    </td>
+                    <td className="py-2.5 px-5 font-mono tabular-nums text-right text-[#94a3b8]">
+                      {ready.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+
+          {/* Top Schools Breakdown */}
+          <div className="px-5 py-4 border-t border-border-subdued">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-semibold text-[#cbd5e1]">
+                Top Contributing Schools
+              </h3>
+              <span className="text-[11px] text-[#64748b] tabular-nums">
+                {schoolDistribution.length > 0
+                  ? `Showing top ${schoolDistribution.length}`
+                  : 'No school provenance yet'}
+              </span>
+            </div>
+
+            {schoolDistribution.length === 0 ? (
+              <p className="text-xs text-[#64748b]">
+                Ingest source papers to populate school-level question counts.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {schoolDistribution.map((school) => (
+                  <div
+                    key={school.code}
+                    className="px-3 py-2 rounded bg-surface-2/50 border border-border-subdued flex items-baseline justify-between gap-2"
+                  >
+                    <span className="text-xs text-[#dee2f1] truncate" title={school.name}>
+                      {school.code}
+                    </span>
+                    <span className="text-xs font-mono tabular-nums text-primary-cyan">
+                      {school.count.toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Source Processing Status */}
+        <section className="lg:col-span-5 rounded-lg bg-surface-1 border border-border-subdued flex flex-col justify-between">
+          <div>
+            <div className="px-5 py-3.5 border-b border-border-subdued flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#f1f5f9]">
+                Source Processing Status
+              </h2>
+              <span className="text-xs font-mono tabular-nums text-[#94a3b8]">
+                {sources.length.toLocaleString()} total
+              </span>
+            </div>
+
+            {sourceStatusSummary.length === 0 ? (
+              <div className="p-5 text-xs text-[#64748b]">
+                No source documents ingested yet. Upload question papers and marking schemes in Sources &amp; Ingestion.
+              </div>
+            ) : (
+              <div className="divide-y divide-border-subdued">
+                {sourceStatusSummary.map(([status, count]) => {
+                  const badgeClass =
+                    STATUS_STYLE[status] ||
+                    'text-[#cbd5e1] border-border-subdued bg-surface-2';
+                  return (
+                    <div
+                      key={status}
+                      className="px-5 py-3 flex items-center justify-between text-xs"
+                    >
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded border font-mono text-[11px] ${badgeClass}`}
+                      >
+                        {status}
+                      </span>
+                      <span className="font-mono tabular-nums text-[#f1f5f9]">
+                        {count.toLocaleString()} {count === 1 ? 'paper' : 'papers'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Direct Navigation Links */}
+          <div className="px-5 py-3.5 border-t border-border-subdued bg-surface-2/30 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+            <Link
+              href="/sg/sources"
+              className="text-primary-cyan hover:underline underline-offset-4"
+            >
+              Manage Sources →
+            </Link>
+            <Link
+              href="/sg/review"
+              className="text-[#cbd5e1] hover:text-[#f1f5f9] hover:underline underline-offset-4"
+            >
+              Review Queue →
+            </Link>
+            <Link
+              href="/sg/analytics"
+              className="text-[#cbd5e1] hover:text-[#f1f5f9] hover:underline underline-offset-4"
+            >
+              Coverage Analytics →
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );

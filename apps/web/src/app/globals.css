@@ -19,6 +19,16 @@ body {
   overflow-x: hidden;
 }
 
+::selection {
+  background-color: rgba(0, 229, 255, 0.22);
+  color: #f1f5f9;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary-cyan);
+  outline-offset: 2px;
+}
+
 /* Custom Scrollbar for Technical Density */
 ::-webkit-scrollbar {
   width: 6px;

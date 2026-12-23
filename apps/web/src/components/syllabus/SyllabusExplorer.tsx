@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Hash, Tag, Layers } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { SubjectId, SINGAPORE_A_LEVEL_SYLLABI, SUBJECT_METADATA } from '@paperforge/shared';
 
 export interface SyllabusExplorerProps {
@@ -12,8 +13,13 @@ export const SyllabusExplorer: React.FC<SyllabusExplorerProps> = ({ activeSubjec
   const syllabus = SINGAPORE_A_LEVEL_SYLLABI[activeSubject];
   const meta = SUBJECT_METADATA[activeSubject];
   const [expandedChapterIds, setExpandedChapterIds] = useState<Set<string>>(
-    new Set([syllabus.chapters[0]?.id || ''])
+    () => new Set(syllabus.chapters[0] ? [syllabus.chapters[0].id] : [])
   );
+
+  useEffect(() => {
+    const firstId = SINGAPORE_A_LEVEL_SYLLABI[activeSubject].chapters[0]?.id;
+    setExpandedChapterIds(new Set(firstId ? [firstId] : []));
+  }, [activeSubject]);
 
   const toggleChapter = (id: string) => {
     setExpandedChapterIds((prev) => {
@@ -25,31 +31,35 @@ export const SyllabusExplorer: React.FC<SyllabusExplorerProps> = ({ activeSubjec
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-b border-border-subdued pb-5">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-[#f1f5f9] tracking-tight">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl font-semibold text-[#f1f5f9] tracking-tight">
               Singapore-Cambridge Curriculum Taxonomy
             </h1>
-            <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#0b1a24] text-primary-cyan border border-primary-cyan/30">
+            <span className="font-mono text-xs px-2 py-0.5 rounded bg-surface-2 text-primary-cyan border border-primary-cyan/30">
               {syllabus.effectiveVersion}
             </span>
           </div>
-          <p className="text-xs text-[#94a3b8] font-mono mt-1">
-            Authoritative Singapore MOE Syllabus Code: {meta.syllabusCode} • {meta.name}
+          <p className="text-xs text-[#94a3b8] mt-1">
+            SEAB Syllabus <span className="font-mono text-[#cbd5e1]">{meta.syllabusCode}</span> · {meta.name}
           </p>
         </div>
+
+        <Link
+          href="/sg/analytics"
+          className="text-xs text-primary-cyan hover:underline underline-offset-4 self-start sm:self-auto"
+        >
+          View Syllabus Coverage →
+        </Link>
       </div>
 
-      <div className="space-y-3">
+      <div className="rounded-lg bg-surface-1 border border-border-subdued divide-y divide-border-subdued overflow-hidden">
         {syllabus.chapters.map((ch) => {
           const isExpanded = expandedChapterIds.has(ch.id);
           return (
-            <div
-              key={ch.id}
-              className="rounded-lg bg-surface-1 border border-border-subdued overflow-hidden"
-            >
+            <div key={ch.id}>
               <div
                 role="button"
                 tabIndex={0}
@@ -61,48 +71,46 @@ export const SyllabusExplorer: React.FC<SyllabusExplorerProps> = ({ activeSubjec
                     toggleChapter(ch.id);
                   }
                 }}
-                className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2 transition-colors"
+                className="px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-surface-2/60 transition-colors"
               >
-                <div className="flex items-center gap-3">
-                  {isExpanded ? (
-                    <ChevronDown size={16} className="text-primary-cyan" />
-                  ) : (
-                    <ChevronRight size={16} className="text-[#94a3b8]" />
-                  )}
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-primary-cyan">
-                        Chapter {ch.chapterNumber}
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="mt-0.5 flex-shrink-0">
+                    {isExpanded ? (
+                      <ChevronDown size={15} className="text-primary-cyan" />
+                    ) : (
+                      <ChevronRight size={15} className="text-[#94a3b8]" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-primary-cyan">
+                        Ch. {ch.chapterNumber}
                       </span>
-                      <span className="text-sm font-semibold text-[#f1f5f9]">
+                      <span className="text-sm font-medium text-[#f1f5f9]">
                         {ch.name}
                       </span>
                     </div>
-                    <p className="text-xs text-[#94a3b8] mt-0.5">{ch.description}</p>
+                    <p className="text-xs text-[#94a3b8] mt-0.5 max-w-[65ch]">{ch.description}</p>
                   </div>
                 </div>
-                <span className="text-xs font-mono text-[#94a3b8]">
-                  {ch.subtopics.length} Subtopics
+                <span className="text-xs font-mono tabular-nums text-[#94a3b8] flex-shrink-0">
+                  {ch.subtopics.length} {ch.subtopics.length === 1 ? 'subtopic' : 'subtopics'}
                 </span>
               </div>
 
               {isExpanded && (
-                <div className="p-4 bg-surface-2/40 border-t border-border-subdued space-y-3">
+                <div className="bg-surface-2/30 border-t border-border-subdued divide-y divide-border-subdued/60">
                   {ch.subtopics.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="p-3 rounded bg-surface-1/70 border border-border-subdued/80 space-y-1.5"
-                    >
-                      <div className="text-xs font-semibold text-[#dee2f1]">
+                    <div key={sub.id} className="px-4 pl-11 py-3 space-y-2">
+                      <div className="text-xs font-medium text-[#dee2f1]">
                         {sub.name}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {sub.keywords.map((kw) => (
                           <span
                             key={kw}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-2 border border-border-subdued text-[10px] font-mono text-[#cbd5e1]"
+                            className="px-2 py-0.5 rounded bg-surface-1 border border-border-subdued text-[11px] text-[#cbd5e1]"
                           >
-                            <Tag size={10} className="text-primary-cyan" />
                             {kw}
                           </span>
                         ))}
