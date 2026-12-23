@@ -168,3 +168,28 @@ test('getAuthenticatedSession honors paperforge_dev_role only in development mod
     process.env.NODE_ENV = prevEnv;
   }
 });
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+test('Root page redirects unauthenticated visitors to /india/login with no admin/SG links', () => {
+  const rootPage = readFileSync(resolve('apps/web/src/app/page.tsx'), 'utf8');
+  assert.match(rootPage, /redirect\('\/india\/login'\)/);
+  assert.doesNotMatch(rootPage, /href="\/login"/);
+  assert.doesNotMatch(rootPage, /href="\/sg"/);
+});
+
+test('India login page has zero links to root (/), /login, /sg, or /dashboard', () => {
+  const indiaLogin = readFileSync(resolve('apps/web/src/app/india/login/page.tsx'), 'utf8');
+  assert.doesNotMatch(indiaLogin, /Switch Region/);
+  assert.doesNotMatch(indiaLogin, /href="\/"/);
+  assert.doesNotMatch(indiaLogin, /href="\/login"/);
+  assert.doesNotMatch(indiaLogin, /href="\/dashboard"/);
+});
+
+test('Private /login page is sign-in only (no public signUp) and does not cross-link to /india/login', () => {
+  const privateLogin = readFileSync(resolve('apps/web/src/app/login/page.tsx'), 'utf8');
+  assert.doesNotMatch(privateLogin, /auth\.signUp/);
+  assert.doesNotMatch(privateLogin, /Register as Educator/);
+  assert.doesNotMatch(privateLogin, /\/india\/login/);
+});
