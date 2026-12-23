@@ -54,8 +54,11 @@ Thumbs.db
 # Tooling caches & storage
 .fallow/
 graphify-out/
+packages/db/supabase/.temp/
 .paperforge-store.json
 **/.paperforge-store.json
+.paperforge-competitive-dev.json
+**/.paperforge-competitive-dev.json
 .ocr_cache.json
 **/.ocr_cache.json
 

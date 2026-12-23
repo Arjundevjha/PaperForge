@@ -29,7 +29,8 @@
       "@paperforge/classification": ["packages/classification/src/index.ts"],
       "@paperforge/pdf": ["packages/pdf/src/index.ts"],
       "@paperforge/worksheets": ["packages/worksheets/src/index.ts"],
-      "@paperforge/db": ["packages/db/src/index.ts"]
+      "@paperforge/db": ["packages/db/src/index.ts"],
+      "@paperforge/competitive": ["packages/competitive/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "dist", ".next", "apps"]

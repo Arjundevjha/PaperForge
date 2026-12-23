@@ -89,3 +89,40 @@
 - **Verification** (subagent-verified): `npm run test` 68/70 (2 pre-existing env failures: `tests/storage.test.mjs` — no `.env.local` in worktree, passes in main repo; `tests/diagnose.test.mjs` — pre-existing on main), `tsc --noEmit -p apps/web/tsconfig.json` clean, `npm run build` green (18 routes), `fallow` passes, Snyk 0 issues on new code (1 pre-existing MEDIUM DOMXSS in QuestionBankMatrix.tsx — same fingerprint on unmodified HEAD)
 - **Note**: live Supabase column + backfill of existing rows NOT applied (migration added only; apply when ready: `ALTER TABLE questions ADD COLUMN difficulty TEXT;`).
 - **Status**: merged into main (not yet pushed — `git push` held pending user approval).
+
+
+---
+
+## 7. Multi-Region Isolation & India CTET Expansion — Project 1 (Added Dec 23, 2026)
+
+> **Branch:** `feat/india-ctet-expansion` (ready for PR; **NOT pushed** pending user confirmation).
+> **Spec:** `docs/superpowers/specs/2026-12-23-india-ctet-expansion-design.md`
+> **Plan:** `docs/superpowers/plans/2026-12-23-india-ctet-expansion.md`
+
+### Architecture & Isolation
+- **Three Isolated Surfaces** inside `apps/web`:
+  - `/sg/*` (`/sg`, `/sg/dashboard`, `/sg/questions`, `/sg/syllabus`, `/sg/analytics`, `/sg/review`, `/sg/sources`) — Singapore GCE A-Level Teacher Foundry (legacy top-level routes cleanly redirect to `/sg/*`).
+  - `/india/*` (`/india`, `/india/login`, `/india/ctet`, `/india/ctet/practice`, `/india/ctet/cbt/[attemptId]`, `/india/ctet/analysis/[attemptId]`, `/india/ctet/progress`) — India Competitive Exams B2C Portal (daylight paper-first unslopped UI, zero SG/SEAB/JC/H2 branding).
+  - `/dashboard` — Unified Admin-only Cross-Region Console (`GET /api/admin/overview`) observing both SG and India metrics.
+- **Isolated Package & Database Tables**:
+  - New workspace package `packages/competitive` (`@paperforge/competitive`): localized `{ en, hi? }` MCQ types, official CBSE CTET Paper 1 & Paper 2 syllabus taxonomy (including Paper 2 stream filtering: `math_sci_p2` vs `social_studies`), 48-question starter seed + 2 mock papers, CBT scoring engine, 1-to-1 question analysis & longitudinal progress aggregator, and `LocalCompetitiveStore`.
+  - Isolated Drizzle schema (`packages/db/src/competitive-schema.ts`) and 2 Supabase migrations (zero FKs to SG tables, nullable `org_id` B2B hook, strict `auth.uid()` RLS):
+    - `packages/db/supabase/migrations/20261223000000_create_competitive_exam_tables.sql` (5 `competitive_*` tables, `UNIQUE (attempt_id, question_id)`, indexes, RLS).
+    - `packages/db/supabase/migrations/20261223000001_enable_candidate_signups_and_users_rls.sql` (updates `public.handle_new_user()` so B2C signups default to `CANDIDATE` while preserving server-assigned roles and `ADMIN` allowlist; adds `SELECT`-only user RLS + admin `FOR ALL` on `public.users`).
+  - CLI Ingestion: `npm run ingest:competitive -- --file <pack.json> [--dry-run] [--seed-starter]` (`scripts/ingest_competitive_mcq.ts`).
+- **Auth & Security**:
+  - Extended `UserRole` to `'ADMIN' | 'TEACHER' | 'CANDIDATE'` with server-side `resolveTrustedRole` (never trusting client `user_metadata.role`) and `canAccessRoute` middleware isolation.
+  - Account-required access on `/india/ctet/*` via dedicated daylight `/india/login`; cross-user IDOR (`403`), CBT answer stripping (`GET /api/competitive/attempts/[id]` & `GET /api/competitive/questions`), `orgId` mass-assignment guard, double-submit / late-save `409` guards, and PostgREST `.range()` pagination.
+
+### Verification Evidence
+- `npm run test:fallow`: **0 issues** across 110 entry points.
+- `npx tsx --test packages/competitive/tests/**/*.test.mjs tests/competitive_*.test.mjs tests/auth_isolation.test.mjs`: **39/39 passing**.
+- `npx tsc --noEmit -p apps/web/tsconfig.json`: **0 errors**.
+- `npm run build --workspace=@paperforge/web`: **clean Next.js 16.3.5 Turbopack production build** (36/36 static pages + all dynamic routes).
+- Final whole-branch review (`Gemini Neon (High)`) + scoped fix-wave re-review: **APPROVED** (all C1–C2, I1–I7, and triage items verified).
+- **Live Supabase Migration & Seeding (Completed via Supabase CLI):**
+  - Synced migration history on `PaperForge (mavqeszmyxfdppckqprw)` (`6/6` local ↔ remote migrations in sync).
+  - Applied via `npx supabase db push --remote --workdir packages/db`: `20261124000000_add_question_difficulty.sql`, `20261223000000_create_competitive_exam_tables.sql`, and `20261223000001_enable_candidate_signups_and_users_rls.sql`.
+  - Seeded live Supabase via `npx tsx --env-file=.env.local scripts/ingest_competitive_mcq.ts --seed-starter`: `2` CTET mock papers + `48` questions inserted, verified idempotent (`0` inserted / `48` skipped duplicates on dry-run re-check).
+- **Note on Snyk:** Snyk CLI is unauthenticated in this environment (`snyk_auth` required).
+- **Next Project (Project 2):** Full UI unslop pass on Singapore GCE A-Level (`/sg/*`) once Project 1 is merged/pushed.

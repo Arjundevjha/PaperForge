@@ -302,7 +302,7 @@ export interface SystemHealthStatus {
   storageConnected: boolean;
 }
 
-export type UserRole = 'ADMIN' | 'TEACHER';
+export type UserRole = 'ADMIN' | 'TEACHER' | 'CANDIDATE';
 
 export interface UserProfile {
   id: string;
