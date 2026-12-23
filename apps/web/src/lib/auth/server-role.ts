@@ -123,7 +123,7 @@ export function parseDevRoleCookie(rawValue: string | null | undefined): UserRol
   return VALID_DEV_ROLES.has(normalized) ? normalized : null;
 }
 
-export function buildDevSession(role: UserRole, customUserId?: string): AuthenticatedSession {
+function buildDevSession(role: UserRole, customUserId?: string): AuthenticatedSession {
   const safeUserId = customUserId?.trim() || undefined;
   if (role === 'ADMIN') {
     return {
