@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Generate Next.js route types
+        run: npx --workspace=@paperforge/web next typegen
+
       - name: Dead-code gate (Fallow)
         run: npm run test:fallow
 
