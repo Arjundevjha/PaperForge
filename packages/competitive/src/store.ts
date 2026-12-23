@@ -113,7 +113,11 @@ export interface CompetitiveRepository {
   submitAttempt(attemptId: string, userId: string): Promise<SubmitAttemptResult>;
   getCandidateProgress(
     userId: string,
-    opts?: { examId?: CompetitiveExamId; includeTopicalInTrend?: boolean },
+    opts?: {
+      examId?: CompetitiveExamId;
+      paperCode?: CtetPaperCode;
+      includeTopicalInTrend?: boolean;
+    },
   ): Promise<CandidateProgressSummary>;
   getOverviewStats(examId?: CompetitiveExamId): Promise<CompetitiveOverviewStats>;
 }
@@ -561,11 +565,18 @@ export class LocalCompetitiveStore implements CompetitiveRepository {
     }
 
     const current = responses[idx];
+    const nextMistakeTag =
+      parsed.data.mistakeTag !== undefined ? parsed.data.mistakeTag : current.mistakeTag;
+    const nextUserNote =
+      parsed.data.userNote !== undefined ? parsed.data.userNote : current.userNote;
+    const hasReview =
+      nextMistakeTag !== null ||
+      (nextUserNote !== null && nextUserNote.trim().length > 0);
     const updated: CompetitiveAttemptResponse = {
       ...current,
-      mistakeTag: parsed.data.mistakeTag,
-      userNote: parsed.data.userNote !== undefined ? parsed.data.userNote : current.userNote,
-      reviewedAt: parsed.data.mistakeTag ? new Date().toISOString() : null,
+      mistakeTag: nextMistakeTag,
+      userNote: nextUserNote,
+      reviewedAt: hasReview ? new Date().toISOString() : null,
     };
 
     responses[idx] = updated;
@@ -625,9 +636,16 @@ export class LocalCompetitiveStore implements CompetitiveRepository {
 
   async getCandidateProgress(
     userId: string,
-    opts?: { examId?: CompetitiveExamId; includeTopicalInTrend?: boolean },
+    opts?: {
+      examId?: CompetitiveExamId;
+      paperCode?: CtetPaperCode;
+      includeTopicalInTrend?: boolean;
+    },
   ): Promise<CandidateProgressSummary> {
-    const userAttempts = await this.listAttemptsByUser(userId, opts?.examId);
+    let userAttempts = await this.listAttemptsByUser(userId, opts?.examId);
+    if (opts?.paperCode) {
+      userAttempts = userAttempts.filter((a) => a.paperCode === opts.paperCode);
+    }
     const subsetResponses = new Map<string, CompetitiveAttemptResponse[]>();
     for (const attempt of userAttempts) {
       subsetResponses.set(attempt.id, this.responsesByAttempt.get(attempt.id) ?? []);
@@ -636,7 +654,10 @@ export class LocalCompetitiveStore implements CompetitiveRepository {
       userAttempts,
       subsetResponses,
       Array.from(this.questions.values()),
-      { includeTopicalInTrend: opts?.includeTopicalInTrend },
+      {
+        includeTopicalInTrend: opts?.includeTopicalInTrend,
+        paperCode: opts?.paperCode,
+      },
     );
   }
 

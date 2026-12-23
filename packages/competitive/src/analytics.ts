@@ -404,10 +404,14 @@ export function buildCandidateProgress(
     | Map<string, CompetitiveAttemptResponse[]>
     | Record<string, CompetitiveAttemptResponse[]>,
   questions: CompetitiveQuestion[],
-  opts?: { includeTopicalInTrend?: boolean },
+  opts?: { includeTopicalInTrend?: boolean; paperCode?: CtetPaperCode },
 ): CandidateProgressSummary {
   const submittedAttempts = attempts
-    .filter((a) => a.status === 'SUBMITTED')
+    .filter(
+      (a) =>
+        a.status === 'SUBMITTED' &&
+        (!opts?.paperCode || a.paperCode === opts.paperCode),
+    )
     .sort((a, b) => {
       const timeA = a.submittedAt ?? a.startedAt;
       const timeB = b.submittedAt ?? b.startedAt;
@@ -506,7 +510,7 @@ export function buildCandidateProgress(
 
     for (const response of attemptResponses) {
       const question = questionMap.get(response.questionId);
-      if (!question) {
+      if (!question || (opts?.paperCode && question.paperCode !== opts.paperCode)) {
         continue;
       }
 

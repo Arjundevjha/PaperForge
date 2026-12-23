@@ -234,10 +234,16 @@ export function ProgressDashboard() {
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await fetch(
-          `/api/competitive/progress?examId=ctet&includeTopical=${includeTopical ? 'true' : 'false'}`,
-          { cache: 'no-store' },
-        );
+        const params = new URLSearchParams({
+          examId: 'ctet',
+          includeTopical: includeTopical ? 'true' : 'false',
+        });
+        if (paperFilter !== 'ALL') {
+          params.set('paperCode', paperFilter);
+        }
+        const res = await fetch(`/api/competitive/progress?${params.toString()}`, {
+          cache: 'no-store',
+        });
         const json = (await res.json()) as ProgressApiResponse;
         if (!res.ok || !json.data) {
           throw new Error(json.error || 'Failed to load CTET progress.');
@@ -257,7 +263,7 @@ export function ProgressDashboard() {
     return () => {
       active = false;
     };
-  }, [includeTopical]);
+  }, [includeTopical, paperFilter]);
 
   const filteredTrend = useMemo(() => {
     if (!progress) return [];

@@ -12,6 +12,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const competitiveExamsTable = pgTable('competitive_exams', {
@@ -138,5 +139,6 @@ export const competitiveAttemptResponsesTable = pgTable(
   },
   (table) => [
     index('idx_comp_responses_attempt').on(table.attemptId, table.position),
+    uniqueIndex('uq_comp_responses_attempt_question').on(table.attemptId, table.questionId),
   ],
 );

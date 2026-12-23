@@ -351,37 +351,46 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
         void flushResponse(index);
       }, AUTOSAVE_DEBOUNCE_MS);
     },
-    [flushResponse, updateResponsesSync],
+    [flushResponse],
   );
 
   // Submit flow (manual confirmation or auto-submit at 00:00)
-  const executeSubmit = useCallback(async () => {
-    if (submittingRef.current) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    setBannerError(null);
+  const executeSubmit = useCallback(
+    async ({ force = false }: { force?: boolean } = {}) => {
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      setSubmitting(true);
+      setBannerError(null);
 
-    try {
-      // Flush active question's pending answer & time delta first
-      await flushResponse(currentIndexRef.current);
+      try {
+        // Flush active question's pending answer & time delta first
+        const flushed = await flushResponse(currentIndexRef.current);
+        if (!force && !flushed) {
+          submittingRef.current = false;
+          setSubmitting(false);
+          setSubmitModalOpen(false);
+          return;
+        }
 
-      const res = await fetch(`/api/competitive/attempts/${attemptId}/submit`, {
-        method: 'POST',
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        const res = await fetch(`/api/competitive/attempts/${attemptId}/submit`, {
+          method: 'POST',
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
 
-      if (!res.ok && json.code !== 'ATTEMPT_ALREADY_SUBMITTED') {
-        throw new Error(json.error || 'Failed to submit test.');
+        if (!res.ok && json.code !== 'ATTEMPT_ALREADY_SUBMITTED') {
+          throw new Error(json.error || 'Failed to submit test.');
+        }
+
+        setRedirecting(true);
+        router.replace(`/india/ctet/analysis/${attemptId}`);
+      } catch (err) {
+        submittingRef.current = false;
+        setSubmitting(false);
+        setBannerError(err instanceof Error ? err.message : 'Unable to submit test.');
       }
-
-      setRedirecting(true);
-      router.replace(`/india/ctet/analysis/${attemptId}`);
-    } catch (err) {
-      submittingRef.current = false;
-      setSubmitting(false);
-      setBannerError(err instanceof Error ? err.message : 'Unable to submit test.');
-    }
-  }, [attemptId, flushResponse, router]);
+    },
+    [attemptId, flushResponse, router],
+  );
 
   // Initial load
   useEffect(() => {
@@ -488,7 +497,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
       setRemainingSeconds(next);
       if (next <= 0 && !autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
-        void executeSubmit();
+        void executeSubmit({ force: true });
       }
     };
 

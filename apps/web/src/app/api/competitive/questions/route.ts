@@ -5,7 +5,7 @@ import {
   CtetPaperCodeSchema,
 } from '@paperforge/competitive';
 import { getCompetitiveRepo } from '../../../../lib/supabase/competitive-repo';
-import { requireCompetitiveSession } from '../_helpers';
+import { requireCompetitiveSession, stripAnswerFromQuestion } from '../_helpers';
 
 export async function GET(request: Request) {
   const auth = await requireCompetitiveSession(request);
@@ -72,10 +72,15 @@ export async function GET(request: Request) {
       offset,
     });
 
+    const data =
+      auth.session.role === 'ADMIN'
+        ? questions
+        : questions.map(stripAnswerFromQuestion);
+
     return NextResponse.json({
       success: true,
-      count: questions.length,
-      data: questions,
+      count: data.length,
+      data,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to list competitive questions.';

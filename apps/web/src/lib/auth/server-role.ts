@@ -159,7 +159,9 @@ export async function lookupDbUserRole(
   fallbackClient?: RoleLookupClient | null,
 ): Promise<string | null> {
   try {
-    const client = getSupabaseAdmin() ?? fallbackClient;
+    const client = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? (getSupabaseAdmin() ?? fallbackClient)
+      : fallbackClient;
     if (!client) return null;
 
     const { data: byId } = await client

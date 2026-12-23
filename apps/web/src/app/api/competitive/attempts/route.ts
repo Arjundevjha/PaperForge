@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { CompetitiveExamIdSchema } from '@paperforge/competitive';
+import { CompetitiveExamIdSchema, CreateAttemptPayloadSchema } from '@paperforge/competitive';
 import { getCompetitiveRepo } from '../../../../lib/supabase/competitive-repo';
 import {
   handleAttemptError,
@@ -47,11 +47,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Request body must be a JSON object.' }, { status: 400 });
   }
 
+  const parsed = CreateAttemptPayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: parsed.error.issues.map((i) => i.message).join('; '),
+        code: 'INVALID_PAYLOAD',
+      },
+      { status: 400 },
+    );
+  }
+
   try {
     const repo = getCompetitiveRepo();
     const bundle = await repo.createAttempt({
-      ...(body as Parameters<typeof repo.createAttempt>[0]),
+      ...parsed.data,
       userId: auth.session.userId,
+      orgId: null,
     });
 
     const sanitizedQuestions = sanitizeQuestionsForAttempt(

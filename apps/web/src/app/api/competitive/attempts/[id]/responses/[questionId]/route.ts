@@ -1,4 +1,8 @@
 import { NextResponse } from 'next/server';
+import {
+  TagMistakePayloadSchema,
+  UpdateResponsePayloadSchema,
+} from '@paperforge/competitive';
 import { getCompetitiveRepo } from '../../../../../../../lib/supabase/competitive-repo';
 import { handleAttemptError, requireCompetitiveSession } from '../../../../_helpers';
 
@@ -40,37 +44,56 @@ export async function PATCH(
 
   try {
     const { id, questionId } = await params;
+
+    const answerPatch = hasAnswerPatchFields
+      ? UpdateResponsePayloadSchema.safeParse({
+          questionId,
+          selectedOption: body.selectedOption,
+          paletteState: body.paletteState,
+          timeSpentMs: body.timeSpentMs,
+          timeSpentMsDelta: body.timeSpentMsDelta,
+          visitCount: body.visitCount,
+          visitCountDelta: body.visitCountDelta,
+        })
+      : null;
+
+    if (answerPatch && !answerPatch.success) {
+      return NextResponse.json(
+        {
+          error: answerPatch.error.issues.map((i) => i.message).join('; '),
+          code: 'INVALID_PAYLOAD',
+        },
+        { status: 400 },
+      );
+    }
+
+    const mistakePatch = hasMistakeTagFields
+      ? TagMistakePayloadSchema.safeParse({
+          questionId,
+          mistakeTag: body.mistakeTag,
+          userNote: body.userNote,
+        })
+      : null;
+
+    if (mistakePatch && !mistakePatch.success) {
+      return NextResponse.json(
+        {
+          error: mistakePatch.error.issues.map((i) => i.message).join('; '),
+          code: 'INVALID_PAYLOAD',
+        },
+        { status: 400 },
+      );
+    }
+
     const repo = getCompetitiveRepo();
 
     let updated;
-    if (hasAnswerPatchFields) {
-      updated = await repo.updateAttemptResponse(id, auth.session.userId, {
-        questionId,
-        selectedOption: body.selectedOption as Parameters<typeof repo.updateAttemptResponse>[2]['selectedOption'],
-        paletteState: body.paletteState as Parameters<typeof repo.updateAttemptResponse>[2]['paletteState'],
-        timeSpentMs: body.timeSpentMs as number | undefined,
-        timeSpentMsDelta: body.timeSpentMsDelta as number | undefined,
-        visitCount: body.visitCount as number | undefined,
-        visitCountDelta: body.visitCountDelta as number | undefined,
-      });
+    if (answerPatch?.success) {
+      updated = await repo.updateAttemptResponse(id, auth.session.userId, answerPatch.data);
     }
 
-    if (hasMistakeTagFields) {
-      let resolvedMistakeTag = body.mistakeTag as
-        | Parameters<typeof repo.tagAttemptResponseMistake>[2]['mistakeTag']
-        | undefined;
-
-      if (resolvedMistakeTag === undefined) {
-        const bundle = await repo.getAttemptById(id, auth.session.userId);
-        const existing = bundle?.responses.find((r) => r.questionId === questionId);
-        resolvedMistakeTag = existing?.mistakeTag ?? null;
-      }
-
-      updated = await repo.tagAttemptResponseMistake(id, auth.session.userId, {
-        questionId,
-        mistakeTag: resolvedMistakeTag,
-        userNote: body.userNote as string | null | undefined,
-      });
+    if (mistakePatch?.success) {
+      updated = await repo.tagAttemptResponseMistake(id, auth.session.userId, mistakePatch.data);
     }
 
     return NextResponse.json({

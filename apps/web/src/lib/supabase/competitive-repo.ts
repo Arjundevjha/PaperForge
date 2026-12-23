@@ -305,6 +305,39 @@ function defaultAttemptTitle(
   }
 }
 
+const POSTGREST_PAGE_SIZE = 1000;
+
+async function fetchAllPaginated<TRow>(
+  buildQuery: () => any,
+  errorContext: string,
+): Promise<TRow[]> {
+  const all: TRow[] = [];
+  let from = 0;
+
+  while (true) {
+    let query = buildQuery();
+    const hasRange = typeof query.range === 'function';
+    if (hasRange) {
+      query = query.range(from, from + POSTGREST_PAGE_SIZE - 1);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(`${errorContext}: ${error.message}`);
+    }
+
+    const page = (data ?? []) as TRow[];
+    all.push(...page);
+
+    if (!hasRange || page.length < POSTGREST_PAGE_SIZE) {
+      break;
+    }
+    from += POSTGREST_PAGE_SIZE;
+  }
+
+  return all;
+}
+
 export class SupabaseCompetitiveRepository implements CompetitiveRepository {
   constructor(private readonly client: SupabaseClient) {}
 
@@ -347,23 +380,22 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
   }
 
   async listQuestions(filter?: ListQuestionsFilter): Promise<CompetitiveQuestion[]> {
-    let query = this.client.from('competitive_questions').select('*');
-    if (filter?.examId) query = query.eq('exam_id', filter.examId);
-    if (filter?.paperCode) query = query.eq('paper_code', filter.paperCode);
-    if (filter?.paperId) query = query.eq('paper_id', filter.paperId);
-    if (filter?.subjectId) query = query.eq('subject_id', filter.subjectId);
-    if (filter?.chapterId) query = query.eq('chapter_id', filter.chapterId);
-    if (filter?.difficulty) query = query.eq('difficulty', filter.difficulty);
-    if (filter?.status) query = query.eq('status', filter.status);
+    const rows = await fetchAllPaginated<QuestionRow>(() => {
+      let query = this.client.from('competitive_questions').select('*');
+      if (filter?.examId) query = query.eq('exam_id', filter.examId);
+      if (filter?.paperCode) query = query.eq('paper_code', filter.paperCode);
+      if (filter?.paperId) query = query.eq('paper_id', filter.paperId);
+      if (filter?.subjectId) query = query.eq('subject_id', filter.subjectId);
+      if (filter?.chapterId) query = query.eq('chapter_id', filter.chapterId);
+      if (filter?.difficulty) query = query.eq('difficulty', filter.difficulty);
+      if (filter?.status) query = query.eq('status', filter.status);
 
-    query = query
-      .order('question_number', { ascending: true, nullsFirst: false })
-      .order('id', { ascending: true });
+      return query
+        .order('question_number', { ascending: true, nullsFirst: false })
+        .order('id', { ascending: true });
+    }, 'Failed to list competitive questions');
 
-    const { data, error } = await query;
-    if (error) throw new Error(`Failed to list competitive questions: ${error.message}`);
-
-    let items = ((data ?? []) as QuestionRow[]).map(mapQuestionRow);
+    let items = rows.map(mapQuestionRow);
     if (filter?.search) {
       const needle = filter.search.trim().toLowerCase();
       if (needle.length > 0) {
@@ -725,14 +757,19 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       parsed.data.questionId,
     );
 
+    const nextMistakeTag =
+      parsed.data.mistakeTag !== undefined ? parsed.data.mistakeTag : current.mistakeTag;
     const nextUserNote =
       parsed.data.userNote !== undefined ? parsed.data.userNote : current.userNote;
-    const nextReviewedAt = parsed.data.mistakeTag ? new Date().toISOString() : null;
+    const hasReview =
+      nextMistakeTag !== null ||
+      (nextUserNote !== null && nextUserNote.trim().length > 0);
+    const nextReviewedAt = hasReview ? new Date().toISOString() : null;
 
     const { data, error } = await this.client
       .from('competitive_attempt_responses')
       .update({
-        mistake_tag: parsed.data.mistakeTag,
+        mistake_tag: nextMistakeTag,
         user_note: nextUserNote,
         reviewed_at: nextReviewedAt,
       })
@@ -821,22 +858,31 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
 
   async getCandidateProgress(
     userId: string,
-    opts?: { examId?: CompetitiveExamId; includeTopicalInTrend?: boolean },
+    opts?: {
+      examId?: CompetitiveExamId;
+      paperCode?: CtetPaperCode;
+      includeTopicalInTrend?: boolean;
+    },
   ): Promise<CandidateProgressSummary> {
-    const userAttempts = await this.listAttemptsByUser(userId, opts?.examId);
+    let userAttempts = await this.listAttemptsByUser(userId, opts?.examId);
+    if (opts?.paperCode) {
+      userAttempts = userAttempts.filter((a) => a.paperCode === opts.paperCode);
+    }
     const attemptIds = userAttempts.map((a) => a.id);
 
     const responsesByAttempt = new Map<string, CompetitiveAttemptResponse[]>();
     if (attemptIds.length > 0) {
-      const { data, error } = await this.client
-        .from('competitive_attempt_responses')
-        .select('*')
-        .in('attempt_id', attemptIds)
-        .order('position', { ascending: true });
-      if (error) {
-        throw new Error(`Failed to load attempt responses for progress: ${error.message}`);
-      }
-      for (const row of (data ?? []) as ResponseRow[]) {
+      const responseRows = await fetchAllPaginated<ResponseRow>(
+        () =>
+          this.client
+            .from('competitive_attempt_responses')
+            .select('*')
+            .in('attempt_id', attemptIds)
+            .order('position', { ascending: true })
+            .order('id', { ascending: true }),
+        'Failed to load attempt responses for progress',
+      );
+      for (const row of responseRows) {
         const mapped = mapResponseRow(row);
         const list = responsesByAttempt.get(mapped.attemptId) ?? [];
         list.push(mapped);
@@ -844,12 +890,16 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       }
     }
 
+    const questionFilter: ListQuestionsFilter = {};
+    if (opts?.examId) questionFilter.examId = opts.examId;
+    if (opts?.paperCode) questionFilter.paperCode = opts.paperCode;
     const questions = await this.listQuestions(
-      opts?.examId ? { examId: opts.examId } : undefined,
+      Object.keys(questionFilter).length > 0 ? questionFilter : undefined,
     );
 
     return buildCandidateProgress(userAttempts, responsesByAttempt, questions, {
       includeTopicalInTrend: opts?.includeTopicalInTrend,
+      paperCode: opts?.paperCode,
     });
   }
 
@@ -859,14 +909,12 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
       this.listQuestions(examId ? { examId } : undefined),
     ]);
 
-    let attemptQuery = this.client.from('competitive_attempts').select('id, status');
-    if (examId) attemptQuery = attemptQuery.eq('exam_id', examId);
-    const { data: attemptRows, error: attemptErr } = await attemptQuery;
-    if (attemptErr) {
-      throw new Error(`Failed to load competitive attempts overview: ${attemptErr.message}`);
-    }
+    const attempts = await fetchAllPaginated<{ id: string; status: string }>(() => {
+      let attemptQuery = this.client.from('competitive_attempts').select('id, status');
+      if (examId) attemptQuery = attemptQuery.eq('exam_id', examId);
+      return attemptQuery.order('id', { ascending: true });
+    }, 'Failed to load competitive attempts overview');
 
-    const attempts = (attemptRows ?? []) as Array<{ id: string; status: string }>;
     const questionsByPaper: Record<CtetPaperCode, number> = {
       PAPER_1: 0,
       PAPER_2: 0,
@@ -905,20 +953,20 @@ export class SupabaseCompetitiveRepository implements CompetitiveRepository {
         (a) => a.status === 'SUBMITTED',
       );
       if (submittedAttempts.length === 0) return [];
-      const { data, error } = await this.client
-        .from('competitive_attempt_responses')
-        .select('question_id, mistake_tag')
-        .in(
-          'attempt_id',
-          submittedAttempts.map((a) => a.id),
-        )
-        .in('mistake_tag', mistakeTags);
-      if (error) {
-        throw new Error(`Failed to collect mistake question IDs: ${error.message}`);
-      }
+      const attemptIds = submittedAttempts.map((a) => a.id);
+      const rows = await fetchAllPaginated<{ question_id: string }>(
+        () =>
+          this.client
+            .from('competitive_attempt_responses')
+            .select('question_id, mistake_tag')
+            .in('attempt_id', attemptIds)
+            .in('mistake_tag', mistakeTags)
+            .order('id', { ascending: true }),
+        'Failed to collect mistake question IDs',
+      );
       const seen = new Set<string>();
       const matched: string[] = [];
-      for (const row of (data ?? []) as Array<{ question_id: string }>) {
+      for (const row of rows) {
         if (!seen.has(row.question_id)) {
           seen.add(row.question_id);
           matched.push(row.question_id);

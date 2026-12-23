@@ -534,6 +534,8 @@ export function TopicalPractice() {
                   <button
                     key={opt.key}
                     type="button"
+                    role="radio"
+                    aria-checked={isSelected}
                     disabled={isAnswered || savingOption}
                     onClick={() => handleSelectOption(opt.key)}
                     className={`w-full text-left px-4 py-3 rounded-md border text-sm transition-colors flex items-start gap-3 disabled:cursor-default ${optionStyle}`}

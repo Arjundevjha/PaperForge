@@ -63,6 +63,7 @@ export async function updateSession(request: NextRequest) {
     if (!isAuthRoute && !isApiRoute && !isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = getLoginPathFor(pathname);
+      redirectUrl.search = '';
       redirectUrl.searchParams.set('error', 'supabase_not_configured');
       redirectUrl.searchParams.set('redirectTo', pathname);
       return NextResponse.redirect(redirectUrl);
@@ -95,6 +96,7 @@ export async function updateSession(request: NextRequest) {
     if (!isAuthRoute && !isApiRoute && !isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = getLoginPathFor(pathname);
+      redirectUrl.search = '';
       redirectUrl.searchParams.set('redirectTo', pathname);
       return NextResponse.redirect(redirectUrl);
     }

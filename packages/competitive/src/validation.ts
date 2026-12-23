@@ -95,7 +95,7 @@ export const UpdateResponsePayloadSchema = z.object({
 
 export const TagMistakePayloadSchema = z.object({
   questionId: z.string().min(1),
-  mistakeTag: MistakeTagSchema.nullable(),
+  mistakeTag: MistakeTagSchema.nullable().optional(),
   userNote: z.string().max(2000).nullable().optional(),
 });
 

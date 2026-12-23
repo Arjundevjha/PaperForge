@@ -354,6 +354,22 @@ test('competitive API contract and IDOR security suite', async (t) => {
     assert.equal(qRes.status, 200);
     const qJson = await qRes.json();
     assert.ok(qJson.count > 0);
+    for (const q of qJson.data) {
+      assert.equal(q.correctOption, undefined, 'CANDIDATE must not receive correctOption from /questions');
+      assert.equal(q.content.en.explanation, undefined, 'CANDIDATE must not receive explanation from /questions');
+    }
+
+    const adminQRes = await getQuestions(
+      makeRequest('http://localhost:3000/api/competitive/questions?examId=ctet&paperCode=PAPER_1', {
+        role: 'ADMIN',
+        userId: 'admin-1',
+      }),
+    );
+    assert.equal(adminQRes.status, 200);
+    const adminQJson = await adminQRes.json();
+    assert.ok(adminQJson.count > 0);
+    assert.ok(adminQJson.data[0].correctOption, 'ADMIN must receive correctOption from /questions');
+    assert.ok(adminQJson.data[0].content.en.explanation, 'ADMIN must receive explanation from /questions');
 
     const listRes = await listAttempts(
       makeRequest('http://localhost:3000/api/competitive/attempts?examId=ctet', {
@@ -384,5 +400,190 @@ test('competitive API contract and IDOR security suite', async (t) => {
     assert.ok(adminJson.india);
     assert.equal(typeof adminJson.sg.totalQuestions, 'number');
     assert.equal(typeof adminJson.india.totalQuestions, 'number');
+  });
+
+  await t.test('9. POST /api/competitive/attempts blocks orgId mass-assignment from CANDIDATE', async () => {
+    const res = await createAttempt(
+      makeRequest('http://localhost:3000/api/competitive/attempts', {
+        method: 'POST',
+        role: 'CANDIDATE',
+        userId: 'user-org-check',
+        body: {
+          examId: 'ctet',
+          mode: 'TOPICAL_PRACTICE',
+          paperCode: 'PAPER_1',
+          questionCount: 2,
+          orgId: 'evil-org',
+        },
+      }),
+    );
+    assert.equal(res.status, 201);
+    const json = await res.json();
+    assert.equal(json.data.attempt.orgId, null);
+  });
+
+  await t.test('10. PATCH response preserves mistakeTag on note-only save and rejects invalid mixed PATCH before mutating answer', async () => {
+    // Note-only save on user-A submitted attempt preserves CONCEPT_GAP and sets reviewedAt
+    const noteOnlyRes = await patchResponse(
+      makeRequest(
+        `http://localhost:3000/api/competitive/attempts/${userAAttemptId}/responses/${userAFirstQuestionId}`,
+        {
+          method: 'PATCH',
+          role: 'CANDIDATE',
+          userId: 'user-A',
+          body: { userNote: 'Updated personal note without sending mistakeTag' },
+        },
+      ),
+      { params: Promise.resolve({ id: userAAttemptId, questionId: userAFirstQuestionId }) },
+    );
+    assert.equal(noteOnlyRes.status, 200);
+    const noteOnlyJson = await noteOnlyRes.json();
+    assert.equal(noteOnlyJson.data.mistakeTag, 'CONCEPT_GAP');
+    assert.equal(noteOnlyJson.data.userNote, 'Updated personal note without sending mistakeTag');
+    assert.ok(noteOnlyJson.data.reviewedAt);
+
+    // Mixed PATCH with valid selectedOption + invalid mistakeTag must return 400 without mutating selectedOption
+    const createRes = await createAttempt(
+      makeRequest('http://localhost:3000/api/competitive/attempts', {
+        method: 'POST',
+        role: 'CANDIDATE',
+        userId: 'user-mixed-patch',
+        body: {
+          examId: 'ctet',
+          mode: 'TOPICAL_PRACTICE',
+          paperCode: 'PAPER_1',
+          questionCount: 2,
+        },
+      }),
+    );
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    const attemptId = created.data.attempt.id;
+    const questionId = created.data.questions[0].id;
+
+    const badMixedRes = await patchResponse(
+      makeRequest(
+        `http://localhost:3000/api/competitive/attempts/${attemptId}/responses/${questionId}`,
+        {
+          method: 'PATCH',
+          role: 'CANDIDATE',
+          userId: 'user-mixed-patch',
+          body: {
+            selectedOption: 'B',
+            paletteState: 'ANSWERED',
+            mistakeTag: 'NOT_A_VALID_TAG',
+          },
+        },
+      ),
+      { params: Promise.resolve({ id: attemptId, questionId }) },
+    );
+    assert.equal(badMixedRes.status, 400);
+
+    const checkAttemptRes = await getAttempt(
+      makeRequest(`http://localhost:3000/api/competitive/attempts/${attemptId}`, {
+        role: 'CANDIDATE',
+        userId: 'user-mixed-patch',
+      }),
+      { params: Promise.resolve({ id: attemptId }) },
+    );
+    assert.equal(checkAttemptRes.status, 200);
+    const checkJson = await checkAttemptRes.json();
+    const targetResp = checkJson.data.responses.find((r) => r.questionId === questionId);
+    assert.equal(targetResp.selectedOption, null, 'Rejected mixed PATCH must not mutate selectedOption');
+    assert.equal(targetResp.paletteState, 'NOT_VISITED', 'Rejected mixed PATCH must not mutate paletteState');
+  });
+
+  await t.test('11. GET /api/competitive/progress?paperCode=PAPER_2 strictly scopes KPIs, mistakes, and attempts to Paper 2', async () => {
+    const userId = 'user-paper-scope';
+
+    // Create & submit a Paper 1 attempt with a tagged mistake
+    const p1Create = await (
+      await createAttempt(
+        makeRequest('http://localhost:3000/api/competitive/attempts', {
+          method: 'POST',
+          role: 'CANDIDATE',
+          userId,
+          body: {
+            examId: 'ctet',
+            mode: 'CBT_SECTIONAL',
+            paperCode: 'PAPER_1',
+            questionCount: 2,
+          },
+        }),
+      )
+    ).json();
+    const p1Id = p1Create.data.attempt.id;
+    const p1QId = p1Create.data.questions[0].id;
+    await patchResponse(
+      makeRequest(`http://localhost:3000/api/competitive/attempts/${p1Id}/responses/${p1QId}`, {
+        method: 'PATCH',
+        role: 'CANDIDATE',
+        userId,
+        body: { selectedOption: 'A', paletteState: 'ANSWERED', mistakeTag: 'SILLY_MISTAKE' },
+      }),
+      { params: Promise.resolve({ id: p1Id, questionId: p1QId }) },
+    );
+    await submitAttempt(
+      makeRequest(`http://localhost:3000/api/competitive/attempts/${p1Id}/submit`, {
+        method: 'POST',
+        role: 'CANDIDATE',
+        userId,
+      }),
+      { params: Promise.resolve({ id: p1Id }) },
+    );
+
+    // Create & submit a Paper 2 attempt with a tagged mistake
+    const p2Create = await (
+      await createAttempt(
+        makeRequest('http://localhost:3000/api/competitive/attempts', {
+          method: 'POST',
+          role: 'CANDIDATE',
+          userId,
+          body: {
+            examId: 'ctet',
+            mode: 'CBT_SECTIONAL',
+            paperCode: 'PAPER_2',
+            stream: 'math_sci_p2',
+            questionCount: 2,
+          },
+        }),
+      )
+    ).json();
+    const p2Id = p2Create.data.attempt.id;
+    const p2QId = p2Create.data.questions[0].id;
+    await patchResponse(
+      makeRequest(`http://localhost:3000/api/competitive/attempts/${p2Id}/responses/${p2QId}`, {
+        method: 'PATCH',
+        role: 'CANDIDATE',
+        userId,
+        body: { selectedOption: 'B', paletteState: 'ANSWERED', mistakeTag: 'CONCEPT_GAP' },
+      }),
+      { params: Promise.resolve({ id: p2Id, questionId: p2QId }) },
+    );
+    await submitAttempt(
+      makeRequest(`http://localhost:3000/api/competitive/attempts/${p2Id}/submit`, {
+        method: 'POST',
+        role: 'CANDIDATE',
+        userId,
+      }),
+      { params: Promise.resolve({ id: p2Id }) },
+    );
+
+    const p2ProgressRes = await getProgress(
+      makeRequest(
+        'http://localhost:3000/api/competitive/progress?examId=ctet&paperCode=PAPER_2&includeTopical=true',
+        { role: 'CANDIDATE', userId },
+      ),
+    );
+    assert.equal(p2ProgressRes.status, 200);
+    const p2Progress = (await p2ProgressRes.json()).data;
+
+    assert.equal(p2Progress.totalAttempts, 1, 'Paper 2 filter must count only Paper 2 attempts');
+    assert.equal(p2Progress.attempts.length, 1);
+    assert.equal(p2Progress.attempts[0].paperCode, 'PAPER_2');
+    assert.equal(p2Progress.mistakeDistribution.CONCEPT_GAP, 1);
+    assert.equal(p2Progress.mistakeDistribution.SILLY_MISTAKE, 0, 'Paper 1 mistake tags must not leak into Paper 2');
+    assert.ok(p2Progress.mistakeQuestionIds.includes(p2QId));
+    assert.equal(p2Progress.mistakeQuestionIds.includes(p1QId), false, 'Paper 1 mistakeQuestionIds must not leak into Paper 2');
   });
 });

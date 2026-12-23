@@ -73,7 +73,9 @@ export type SanitizedCompetitiveQuestion = Omit<
   };
 };
 
-function stripAnswerFromQuestion(q: CompetitiveQuestion): SanitizedCompetitiveQuestion {
+export function stripAnswerFromQuestion(
+  q: CompetitiveQuestion,
+): SanitizedCompetitiveQuestion {
   const { correctOption: _omitted, content, ...rest } = q;
   const { explanation: _enExp, ...enRest } = content.en;
   const sanitizedContent: SanitizedCompetitiveQuestion['content'] = { en: enRest };

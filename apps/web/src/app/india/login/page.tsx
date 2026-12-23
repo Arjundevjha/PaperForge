@@ -57,7 +57,6 @@ function IndiaLoginForm() {
           password,
           options: {
             data: {
-              role: 'CANDIDATE',
               full_name: displayName,
             },
           },
@@ -66,21 +65,6 @@ function IndiaLoginForm() {
         if (error) throw error;
 
         if (data.user && data.session) {
-          // Best-effort profile record; server-side role guard defaults to CANDIDATE regardless.
-          try {
-            await supabase.from('users').upsert(
-              {
-                id: data.user.id,
-                email: email.trim().toLowerCase(),
-                name: displayName,
-                role: 'CANDIDATE',
-              },
-              { onConflict: 'id' },
-            );
-          } catch {
-            // Non-blocking: RLS or trigger may manage the users row server-side.
-          }
-
           router.push(redirectTo);
           router.refresh();
         } else {
@@ -178,8 +162,9 @@ function IndiaLoginForm() {
           <div className="p-3 rounded-md bg-[#fafaf8] border border-[#e5e7eb] text-xs text-[#4b5563] flex items-start gap-2">
             <AlertCircle size={15} className="mt-0.5 flex-shrink-0 text-[#b45309]" />
             <span>
-              Supabase credentials are not set in this local environment. Use local candidate
-              sign-in below to continue testing.
+              {isDev
+                ? 'Supabase credentials are not set in this local environment. Use local candidate sign-in below to continue testing.'
+                : 'Authentication service is not configured in this environment. Please contact an administrator.'}
             </span>
           </div>
         )}

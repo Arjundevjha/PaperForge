@@ -95,12 +95,19 @@ test('canAccessRoute restricts TEACHER from /dashboard and allows /sg', () => {
   });
 });
 
-test('lookupDbUserRole falls back to authenticated Supabase client when service role is unset', async () => {
+test('lookupDbUserRole falls back to authenticated Supabase client when service role is unset even if URL and anon key are set', async () => {
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let fallbackQueried = false;
   try {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key-should-not-shadow-fallback';
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
     const mockClient = {
       from(table) {
+        fallbackQueried = true;
         assert.equal(table, 'users');
         return {
           select() {
@@ -118,9 +125,15 @@ test('lookupDbUserRole falls back to authenticated Supabase client when service 
       },
     };
     const role = await lookupDbUserRole('teacher-uid', 'teacher@school.edu.sg', mockClient);
+    assert.equal(fallbackQueried, true, 'fallbackClient must be queried when SUPABASE_SERVICE_ROLE_KEY is unset');
     assert.equal(role, 'TEACHER');
   } finally {
+    if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    else delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (prevAnon !== undefined) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
+    else delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (prevServiceRole !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+    else delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   }
 });
 

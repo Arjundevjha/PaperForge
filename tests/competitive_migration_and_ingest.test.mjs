@@ -7,6 +7,10 @@ const MIGRATION_PATH = resolve(
   process.cwd(),
   'packages/db/supabase/migrations/20261223000000_create_competitive_exam_tables.sql',
 );
+const USERS_RLS_MIGRATION_PATH = resolve(
+  process.cwd(),
+  'packages/db/supabase/migrations/20261223000001_enable_candidate_signups_and_users_rls.sql',
+);
 
 test('migration SQL creates all 5 isolated competitive_* tables with RLS, indexes, org_id, and zero SG table references', () => {
   assert.equal(existsSync(MIGRATION_PATH), true, 'Competitive migration SQL file must exist');
@@ -59,6 +63,17 @@ test('migration SQL creates all 5 isolated competitive_* tables with RLS, indexe
     assert.doesNotMatch(body, /\borg_id\s+TEXT\s+NOT\s+NULL\b/i, `${table}.org_id must be nullable`);
   }
 
+  // UNIQUE (attempt_id, question_id) constraint on competitive_attempt_responses
+  const responsesTableMatch = sql.match(
+    /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+(?:public\.)?competitive_attempt_responses\s*\(([\s\S]*?)\);/i,
+  );
+  assert.ok(responsesTableMatch, 'Should parse CREATE TABLE block for competitive_attempt_responses');
+  assert.match(
+    responsesTableMatch[1],
+    /UNIQUE\s*\(\s*attempt_id\s*,\s*question_id\s*\)/i,
+    'competitive_attempt_responses must enforce UNIQUE (attempt_id, question_id)',
+  );
+
   // Strict user_id = auth.uid()::text RLS policies for attempts and responses
   assert.match(
     sql,
@@ -105,6 +120,59 @@ test('migration SQL creates all 5 isolated competitive_* tables with RLS, indexe
       `Migration must not touch SG table ${sgTable}`,
     );
   }
+});
+
+test('candidate signup & public.users RLS migration enables safe B2C signups and SELECT-only self policy', () => {
+  assert.equal(
+    existsSync(USERS_RLS_MIGRATION_PATH),
+    true,
+    'Candidate signup & users RLS migration SQL file must exist',
+  );
+  const sql = readFileSync(USERS_RLS_MIGRATION_PATH, 'utf8');
+
+  assert.match(
+    sql,
+    /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.handle_new_user\(\)/i,
+    'Must replace public.handle_new_user()',
+  );
+  assert.match(sql, /SECURITY\s+DEFINER/i, 'handle_new_user must be SECURITY DEFINER');
+  assert.match(sql, /arjundevjha111@gmail\.com/i, 'Admin allowlist email must still receive ADMIN');
+  assert.match(sql, /'CANDIDATE'/, 'Non-admin signups must default to CANDIDATE');
+  assert.match(
+    sql,
+    /ON\s+CONFLICT\s*\(\s*id\s*\)\s+DO\s+UPDATE[\s\S]*?public\.users\.role/i,
+    'ON CONFLICT (id) DO UPDATE must preserve existing server-assigned public.users.role',
+  );
+  assert.doesNotMatch(
+    sql,
+    /raw_user_meta_data\s*->>\s*'role'/i,
+    'handle_new_user must never read client-mutable raw_user_meta_data->>role',
+  );
+  assert.doesNotMatch(
+    sql,
+    /RAISE\s+EXCEPTION\s+'Access Denied/i,
+    'Must remove legacy single-email RAISE EXCEPTION signup blocker',
+  );
+  assert.match(
+    sql,
+    /ALTER\s+TABLE\s+public\.users\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i,
+    'Must enable RLS on public.users',
+  );
+  assert.match(
+    sql,
+    /ON\s+public\.users\s+FOR\s+SELECT[\s\S]*?id\s*=\s*auth\.uid\(\)::text\s+OR\s+public\.is_admin\(\)/i,
+    'Must allow authenticated users SELECT-only access to own public.users row',
+  );
+  assert.match(
+    sql,
+    /ON\s+public\.users\s+FOR\s+ALL[\s\S]*?USING\s*\(\s*public\.is_admin\(\)\s*\)[\s\S]*?WITH\s+CHECK\s*\(\s*public\.is_admin\(\)\s*\)/i,
+    'Must restrict public.users write/ALL policy to public.is_admin()',
+  );
+  assert.doesNotMatch(
+    sql,
+    /ON\s+public\.users\s+FOR\s+(?:INSERT|UPDATE)/i,
+    'Must never grant client INSERT or UPDATE policy on public.users to non-admins',
+  );
 });
 
 test('Drizzle schema exports all 5 competitive_* tables alongside untouched SG tables', async () => {
@@ -375,9 +443,9 @@ test('SupabaseCompetitiveRepository avoids over-fetching on response updates, or
     const client = {
       ops,
       from(table) {
-        const ctx = { table, action: null, columns: null, eqs: {}, ins: {}, payload: null };
+        const ctx = { table, action: null, columns: null, eqs: {}, ins: {}, range: null, payload: null };
         const execute = () => {
-          ops.push({ ...ctx, eqs: { ...ctx.eqs } });
+          ops.push({ ...ctx, eqs: { ...ctx.eqs }, range: ctx.range ? { ...ctx.range } : null });
           return Promise.resolve(handlers(ctx));
         };
         const builder = {
@@ -414,6 +482,10 @@ test('SupabaseCompetitiveRepository avoids over-fetching on response updates, or
             return builder;
           },
           order() {
+            return builder;
+          },
+          range(from, to) {
+            ctx.range = { from, to };
             return builder;
           },
           maybeSingle: execute,
@@ -547,4 +619,44 @@ test('SupabaseCompetitiveRepository avoids over-fetching on response updates, or
   );
   assert.ok(deleteOp, 'Failed createAttempt must delete the orphaned attempt row');
   assert.equal(deleteOp.eqs.id, insertedAttemptId);
+
+  // 4. Paginated queries fetch >1,000 rows without PostgREST 1,000-row truncation
+  const allQuestionRows = Array.from({ length: 1205 }, (_, idx) => ({
+    ...sampleQuestionRow,
+    id: `q-paginated-${idx + 1}`,
+    question_number: idx + 1,
+  }));
+  const allAttemptRows = Array.from({ length: 1050 }, (_, idx) => ({
+    id: `att-paginated-${idx + 1}`,
+    status: idx % 2 === 0 ? 'SUBMITTED' : 'IN_PROGRESS',
+  }));
+  const paginationClient = createMockClient((ctx) => {
+    const sliceByRange = (arr) =>
+      ctx.range ? arr.slice(ctx.range.from, ctx.range.to + 1) : arr;
+    if (ctx.table === 'competitive_questions' && ctx.action === 'select') {
+      return { data: sliceByRange(allQuestionRows), error: null };
+    }
+    if (ctx.table === 'competitive_papers' && ctx.action === 'select') {
+      return { data: [], error: null };
+    }
+    if (ctx.table === 'competitive_attempts' && ctx.action === 'select') {
+      return { data: sliceByRange(allAttemptRows), error: null };
+    }
+    throw new Error(`Unexpected pagination query: ${ctx.table} ${ctx.action}`);
+  });
+  const paginationRepo = new SupabaseCompetitiveRepository(paginationClient);
+  const fetchedQuestions = await paginationRepo.listQuestions({ examId: 'ctet' });
+  assert.equal(fetchedQuestions.length, 1205, 'listQuestions must paginate past 1,000 rows');
+  const qRanges = paginationClient.ops
+    .filter((op) => op.table === 'competitive_questions')
+    .map((op) => op.range);
+  assert.deepEqual(qRanges, [
+    { from: 0, to: 999 },
+    { from: 1000, to: 1999 },
+  ]);
+
+  const overview = await paginationRepo.getOverviewStats('ctet');
+  assert.equal(overview.totalQuestions, 1205);
+  assert.equal(overview.totalAttempts, 1050);
+  assert.equal(overview.submittedAttempts, 525);
 });

@@ -36,8 +36,8 @@ export default async function HomePage() {
             <div className="space-y-2">
               <h2 className="text-lg font-semibold text-[#111827]">India — CTET</h2>
               <p className="text-sm text-[#4b5563] leading-relaxed">
-                Timed Paper I &amp; Paper II mock tests, section-wise PYQ practice, and bilingual
-                English/Hindi explanations for candidates.
+                Timed Paper I &amp; Paper II mock tests, section-wise PYQ practice, and
+                NCERT-aligned explanations for candidates.
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1d4ed8] group-hover:text-[#1e40af]">

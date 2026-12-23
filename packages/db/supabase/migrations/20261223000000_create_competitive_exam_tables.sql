@@ -128,7 +128,8 @@ CREATE TABLE IF NOT EXISTS public.competitive_attempt_responses (
   visit_count INTEGER NOT NULL DEFAULT 0,
   mistake_tag TEXT,
   user_note TEXT,
-  reviewed_at TIMESTAMPTZ
+  reviewed_at TIMESTAMPTZ,
+  UNIQUE (attempt_id, question_id)
 );
 
 -- ==============================================================================
