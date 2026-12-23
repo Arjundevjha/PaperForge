@@ -242,11 +242,17 @@ export default function UnifiedAdminDashboardPage() {
 
             <div className="pt-4 border-t border-[#f3f4f6] flex flex-wrap items-center gap-3">
               <Link
-                href="/india/ctet"
+                href="/dashboard/india"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#ffffff] bg-[#1d4ed8] hover:bg-[#1e40af] rounded-md transition-colors"
               >
-                <span>India CTET Workspace</span>
+                <span>CTET Admin Console</span>
                 <ArrowRight size={14} />
+              </Link>
+              <Link
+                href="/india/ctet"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#111827] bg-[#ffffff] border border-[#d1d5db] hover:bg-[#f9fafb] rounded-md transition-colors"
+              >
+                <span>Candidate Workspace</span>
               </Link>
             </div>
           </section>

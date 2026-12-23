@@ -172,11 +172,19 @@ test('getAuthenticatedSession honors paperforge_dev_role only in development mod
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-test('Root page redirects unauthenticated visitors to /india/login with no admin/SG links', () => {
+test('Root page renders PublicCtetLanding with zero admin/SG links and points candidates to /india/login', () => {
   const rootPage = readFileSync(resolve('apps/web/src/app/page.tsx'), 'utf8');
-  assert.match(rootPage, /redirect\('\/india\/login'\)/);
+  const landingComponent = readFileSync(
+    resolve('apps/web/src/components/india/PublicCtetLanding.tsx'),
+    'utf8',
+  );
+  assert.match(rootPage, /PublicCtetLanding/);
+  assert.match(landingComponent, /href="\/india\/login"/);
   assert.doesNotMatch(rootPage, /href="\/login"/);
   assert.doesNotMatch(rootPage, /href="\/sg"/);
+  assert.doesNotMatch(landingComponent, /href="\/login"/);
+  assert.doesNotMatch(landingComponent, /href="\/sg"/);
+  assert.doesNotMatch(landingComponent, /href="\/dashboard"/);
 });
 
 test('India login page has zero links to root (/), /login, /sg, or /dashboard', () => {

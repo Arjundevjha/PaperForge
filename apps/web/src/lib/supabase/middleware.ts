@@ -58,16 +58,14 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // If Supabase is not configured, redirect protected/root pages to their respective login
+  // If Supabase is not configured, allow public landing (/) and auth routes; redirect protected pages
   if (!url || !anonKey) {
-    if (!isAuthRoute && !isApiRoute) {
+    if (!isAuthRoute && !isApiRoute && !isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = isRootRoute ? '/india/login' : getLoginPathFor(pathname);
+      redirectUrl.pathname = getLoginPathFor(pathname);
       redirectUrl.search = '';
       redirectUrl.searchParams.set('error', 'supabase_not_configured');
-      if (!isRootRoute) {
-        redirectUrl.searchParams.set('redirectTo', pathname);
-      }
+      redirectUrl.searchParams.set('redirectTo', pathname);
       return NextResponse.redirect(redirectUrl);
     }
     return supabaseResponse;
@@ -95,13 +93,11 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    if (!isAuthRoute && !isApiRoute) {
+    if (!isAuthRoute && !isApiRoute && !isRootRoute) {
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = isRootRoute ? '/india/login' : getLoginPathFor(pathname);
+      redirectUrl.pathname = getLoginPathFor(pathname);
       redirectUrl.search = '';
-      if (!isRootRoute) {
-        redirectUrl.searchParams.set('redirectTo', pathname);
-      }
+      redirectUrl.searchParams.set('redirectTo', pathname);
       return NextResponse.redirect(redirectUrl);
     }
     return supabaseResponse;
