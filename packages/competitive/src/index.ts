@@ -53,3 +53,42 @@ export {
 } from './validation';
 
 export { buildCtetStarterSeed } from './seed-ctet';
+
+export {
+  AttemptError,
+  selectQuestionsForAttempt,
+  scoreAttempt,
+  type AttemptErrorCode,
+  type SelectQuestionsPayload,
+  type ScoreAttemptResult,
+} from './engine';
+
+export {
+  SLOW_QUESTION_THRESHOLD_MS,
+  ALL_MISTAKE_TAGS,
+  buildAttemptAnalysis,
+  buildCandidateProgress,
+  type SectionBreakdownItem,
+  type QuestionAnalysisItem,
+  type AttemptAnalysisSummary,
+  type ScoreTrendPoint,
+  type ChapterMasteryItem,
+  type SubjectMasteryItem,
+  type CandidateProgressSummary,
+} from './analytics';
+
+export {
+  LocalCompetitiveStore,
+  getLocalCompetitiveStore,
+  type CreateAttemptInput,
+  type UpdateResponseInput,
+  type TagMistakeInput,
+  type ListPapersFilter,
+  type ListQuestionsFilter,
+  type AttemptBundle,
+  type SubmitAttemptResult,
+  type UpsertQuestionsResult,
+  type CompetitiveOverviewStats,
+  type CompetitiveRepository,
+  type LocalCompetitiveStoreOptions,
+} from './store';
