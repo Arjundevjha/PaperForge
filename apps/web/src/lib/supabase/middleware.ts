@@ -101,7 +101,7 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const dbRole = await lookupDbUserRole(user.id, user.email);
+  const dbRole = await lookupDbUserRole(user.id, user.email, supabase);
   const role = resolveTrustedRole(user.email, dbRole, user.user_metadata?.role);
 
   if (pathname === '/login' || pathname === '/india/login' || isRootRoute) {

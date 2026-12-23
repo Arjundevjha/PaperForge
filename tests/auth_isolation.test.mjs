@@ -6,6 +6,7 @@ import {
   canAccessRoute,
   getDefaultHomeForRole,
   getAuthenticatedSession,
+  lookupDbUserRole,
 } from '../apps/web/src/lib/auth/server-role.ts';
 
 test('resolveTrustedRole blocks user_metadata escalation to ADMIN', () => {
@@ -84,6 +85,43 @@ test('canAccessRoute restricts TEACHER from /dashboard and allows /sg', () => {
   assert.deepEqual(canAccessRoute('TEACHER', '/sg/worksheets'), {
     allowed: true,
   });
+  assert.deepEqual(canAccessRoute('TEACHER', '/api/competitive/exams'), {
+    allowed: false,
+    redirectTo: '/sg',
+  });
+  assert.deepEqual(canAccessRoute('TEACHER', '/sg/review'), {
+    allowed: false,
+    redirectTo: '/sg',
+  });
+});
+
+test('lookupDbUserRole falls back to authenticated Supabase client when service role is unset', async () => {
+  const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const mockClient = {
+      from(table) {
+        assert.equal(table, 'users');
+        return {
+          select() {
+            return {
+              eq(_col, val) {
+                return {
+                  async maybeSingle() {
+                    return { data: val === 'teacher-uid' ? { role: 'TEACHER' } : null };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+    const role = await lookupDbUserRole('teacher-uid', 'teacher@school.edu.sg', mockClient);
+    assert.equal(role, 'TEACHER');
+  } finally {
+    if (prevServiceRole !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+  }
 });
 
 test('canAccessRoute allows ADMIN on /dashboard, /sg, and /india/ctet', () => {
