@@ -120,13 +120,9 @@
 - `npx tsc --noEmit -p apps/web/tsconfig.json`: **0 errors**.
 - `npm run build --workspace=@paperforge/web`: **clean Next.js 16.3.5 Turbopack production build** (36/36 static pages + all dynamic routes).
 - Final whole-branch review (`Gemini Neon (High)`) + scoped fix-wave re-review: **APPROVED** (all C1–C2, I1–I7, and triage items verified).
-- **Note on Snyk & Live Supabase CLI Push:**
-  - Snyk CLI is unauthenticated in this environment (`snyk_auth` required).
-  - Supabase CLI (`3.8.0`) requires `supabase login` (and `.env.local`'s `DATABASE_URL` currently points to `localhost:5432`). Once logged in, run:
-    ```bash
-    npx supabase login
-    npx supabase link --project-ref mavqeszmyxfdppckqprw --workdir packages/db
-    npx supabase db push --workdir packages/db
-    npm run ingest:competitive -- --seed-starter
-    ```
+- **Live Supabase Migration & Seeding (Completed via Supabase CLI):**
+  - Synced migration history on `PaperForge (mavqeszmyxfdppckqprw)` (`6/6` local ↔ remote migrations in sync).
+  - Applied via `npx supabase db push --remote --workdir packages/db`: `20261124000000_add_question_difficulty.sql`, `20261223000000_create_competitive_exam_tables.sql`, and `20261223000001_enable_candidate_signups_and_users_rls.sql`.
+  - Seeded live Supabase via `npx tsx --env-file=.env.local scripts/ingest_competitive_mcq.ts --seed-starter`: `2` CTET mock papers + `48` questions inserted, verified idempotent (`0` inserted / `48` skipped duplicates on dry-run re-check).
+- **Note on Snyk:** Snyk CLI is unauthenticated in this environment (`snyk_auth` required).
 - **Next Project (Project 2):** Full UI unslop pass on Singapore GCE A-Level (`/sg/*`) once Project 1 is merged/pushed.
