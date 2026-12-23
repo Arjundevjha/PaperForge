@@ -174,6 +174,7 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmittedRef = useRef<boolean>(false);
   const submittingRef = useRef<boolean>(false);
+  const navigatingRef = useRef<boolean>(false);
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
@@ -518,59 +519,75 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
       },
     ) => {
       const total = responsesRef.current.length;
-      if (total === 0 || targetIndex < 0 || targetIndex >= total) return;
-
-      const prevIndex = currentIndexRef.current;
-
-      // Apply override optimistically to previous question before flushing
-      if (currentOverride) {
-        updateResponsesSync((prev) =>
-          prev.map((item, idx) =>
-            idx === prevIndex
-              ? {
-                  ...item,
-                  selectedOption:
-                    currentOverride.selectedOption !== undefined
-                      ? currentOverride.selectedOption
-                      : item.selectedOption,
-                  paletteState:
-                    currentOverride.paletteState !== undefined
-                      ? currentOverride.paletteState
-                      : item.paletteState,
-                }
-              : item,
-          ),
-        );
-      }
-
-      // Flush current question (fire-and-await to keep ordering clean)
-      await flushResponse(prevIndex, currentOverride);
-
-      if (targetIndex === prevIndex) {
+      if (
+        navigatingRef.current ||
+        submittingRef.current ||
+        total === 0 ||
+        targetIndex < 0 ||
+        targetIndex >= total
+      ) {
         return;
       }
 
-      // Transition target from NOT_VISITED -> NOT_ANSWERED upon landing
-      const targetResp = responsesRef.current[targetIndex];
-      const wasNotVisited = targetResp?.paletteState === 'NOT_VISITED';
-      if (wasNotVisited) {
-        updateResponsesSync((prev) =>
-          prev.map((item, idx) =>
-            idx === targetIndex ? { ...item, paletteState: 'NOT_ANSWERED' } : item,
-          ),
-        );
-      }
+      navigatingRef.current = true;
+      try {
+        const prevIndex = currentIndexRef.current;
 
-      setCurrentIndex(targetIndex);
-      currentIndexRef.current = targetIndex;
-      accumulatedMsRef.current = 0;
-      pendingVisitDeltaRef.current = 1;
-      dirtyRef.current = wasNotVisited;
-      activeStartMsRef.current =
-        typeof document !== 'undefined' && document.visibilityState === 'hidden'
-          ? null
-          : Date.now();
-      setPaletteDrawerOpen(false);
+        // Apply override optimistically to previous question before flushing
+        if (currentOverride) {
+          updateResponsesSync((prev) =>
+            prev.map((item, idx) =>
+              idx === prevIndex
+                ? {
+                    ...item,
+                    selectedOption:
+                      currentOverride.selectedOption !== undefined
+                        ? currentOverride.selectedOption
+                        : item.selectedOption,
+                    paletteState:
+                      currentOverride.paletteState !== undefined
+                        ? currentOverride.paletteState
+                        : item.paletteState,
+                  }
+                : item,
+            ),
+          );
+        }
+
+        // Flush current question; halt navigation if flush fails or attempt is already submitted
+        const flushed = await flushResponse(prevIndex, currentOverride);
+        if (!flushed) {
+          return;
+        }
+
+        if (targetIndex === prevIndex) {
+          return;
+        }
+
+        // Transition target from NOT_VISITED -> NOT_ANSWERED upon landing
+        const targetResp = responsesRef.current[targetIndex];
+        const wasNotVisited = targetResp?.paletteState === 'NOT_VISITED';
+        if (wasNotVisited) {
+          updateResponsesSync((prev) =>
+            prev.map((item, idx) =>
+              idx === targetIndex ? { ...item, paletteState: 'NOT_ANSWERED' } : item,
+            ),
+          );
+        }
+
+        setCurrentIndex(targetIndex);
+        currentIndexRef.current = targetIndex;
+        accumulatedMsRef.current = 0;
+        pendingVisitDeltaRef.current = 1;
+        dirtyRef.current = wasNotVisited;
+        activeStartMsRef.current =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden'
+            ? null
+            : Date.now();
+        setPaletteDrawerOpen(false);
+      } finally {
+        navigatingRef.current = false;
+      }
     },
     [flushResponse, updateResponsesSync],
   );
