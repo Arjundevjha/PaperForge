@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install Python test dependencies
-        run: pip install --quiet pymupdf
+        run: pip install --quiet pymupdf requests
 
       - name: Install dependencies
         run: npm ci
