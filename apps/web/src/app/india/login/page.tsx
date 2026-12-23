@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, Suspense } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ArrowRight, CheckCircle2, Lock, Mail, User } from 'lucide-react';
 import { createClient } from '../../../lib/supabase/client';
@@ -100,9 +99,9 @@ function IndiaLoginForm() {
   return (
     <div className="min-h-screen bg-[#fafaf8] text-[#111827] flex flex-col justify-between px-4 py-8 sm:py-12">
       <header className="w-full max-w-md mx-auto flex items-center justify-between pb-6 border-b border-[#e5e7eb]">
-        <Link href="/" className="text-base font-semibold tracking-tight text-[#111827]">
+        <span className="text-base font-semibold tracking-tight text-[#111827]">
           PaperForge India
-        </Link>
+        </span>
         <span className="text-xs font-medium text-[#4b5563]">CTET Practice Desk</span>
       </header>
 
@@ -280,9 +279,7 @@ function IndiaLoginForm() {
 
       <footer className="w-full max-w-md mx-auto pt-4 border-t border-[#e5e7eb] flex items-center justify-between text-xs text-[#6b7280]">
         <span>CBSE CTET Paper I &amp; Paper II</span>
-        <Link href="/" className="hover:text-[#111827] transition-colors">
-          Switch Region
-        </Link>
+        <span>Account Required</span>
       </footer>
     </div>
   );
