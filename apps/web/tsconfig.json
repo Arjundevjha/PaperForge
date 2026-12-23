@@ -46,6 +46,9 @@
       ],
       "@paperforge/db": [
         "../../packages/db/src/index.ts"
+      ],
+      "@paperforge/competitive": [
+        "../../packages/competitive/src/index.ts"
       ]
     }
   },

@@ -142,3 +142,5 @@ export const auditLogsTable = pgTable('audit_logs', {
   payload: jsonb('payload'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export * from './competitive-schema';

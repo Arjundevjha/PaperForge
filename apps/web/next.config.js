@@ -24,6 +24,7 @@ const nextConfig = {
     '@paperforge/pdf',
     '@paperforge/worksheets',
     '@paperforge/db',
+    '@paperforge/competitive',
   ],
 };
 
