@@ -67,7 +67,7 @@ def is_hindi_span(font_name: str, text: str) -> bool:
     return False
 
 
-def parse_answer_key_pdf(key_pdf_path: Path, set_code: str, paper_code: str) -> dict[str, dict[int, tuple[str, str | None]]]:
+def parse_answer_key_pdf(key_pdf_path: Path, set_code: str, paper_code: str, diagnose: bool = False) -> dict[str, dict[int, tuple[str, str | None]]]:
     """
     Parse official CBSE Final Answer Key PDF for a given Set letter (e.g. H, D, A, I).
     Returns dict with keys:
@@ -82,13 +82,26 @@ def parse_answer_key_pdf(key_pdf_path: Path, set_code: str, paper_code: str) -> 
     set_pat = re.compile(rf"Set\s*:-\s*{re.escape(set_upper)}\b", re.IGNORECASE)
     cell_pat = re.compile(r"\|\s*(\d{1,3})\s+([1-4A-FZ9])\s*(?=\|)")
 
-    for page in doc:
+    for p_idx, page in enumerate(doc):
         text = page.get_text("text")
         if not set_pat.search(text):
             continue
-        header = text[:300].upper()
-        is_main = "(MAIN)" in header or "(MATH)" in header or "MAIN" in header
+        header = " ".join(text[:300].upper().split())
+        if diagnose:
+            print(f"  [KEY p{p_idx}] {header[:140]}")
         is_english = "01-ENGLISH" in header or "ENGLISH" in header
+        is_sst = "SOCIAL" in header or "SST" in header or "(SOC" in header
+        is_main = (
+            "(MAIN)" in header
+            or "(MATH" in header
+            or "(MAT." in header
+            or "MAT.&" in header
+            or "MATHS" in header
+            or "MATHEMATICS" in header
+            or "SCIENCE" in header
+            or "SCI)" in header
+            or ("MAIN" in header and not is_english)
+        ) and not is_sst
 
         if not is_main and not is_english:
             continue
@@ -260,14 +273,17 @@ def parse_stem_and_options(en_lines: list[str], qno: int) -> tuple[str, list[dic
 
 def detect_section_for_page(page_text: str, current_section: str, paper_code: str) -> str:
     up = page_text.upper()
-    if "SOCIAL STUDIES" in up or "SOCIAL SCIENCE" in up:
-        return "social_studies"
-    if "MATHEMATICS AND SCIENCE" in up or "PART - II" in up and paper_code == "PAPER_2":
-        return "math_sci_p2"
-    if "LANGUAGE - I" in up or "LANGUAGE I" in up:
+    if "LANGUAGE - I" in up or "LANGUAGE I" in up or "LANGUAGE—I" in up:
         return "lang1_en"
-    if "LANGUAGE - II" in up or "LANGUAGE II" in up:
+    if "LANGUAGE - II" in up or "LANGUAGE II" in up or "LANGUAGE—II" in up:
         return "lang2_en"
+    if paper_code == "PAPER_2":
+        if "MATHEMATICS AND SCIENCE" in up or "PART - II" in up or "PART—II" in up or "PART II" in up:
+            return "math_sci_p2"
+        if ("SOCIAL STUDIES" in up or "SOCIAL SCIENCE" in up) and (
+            "PART - III" in up or "PART—III" in up or "PART III" in up or "MATHEMATICS" not in up
+        ):
+            return "social_studies"
     return current_section
 
 
@@ -282,9 +298,14 @@ def extract_and_crop_paper(
     title: str,
     cdn_base: str,
     skip_sst_in_p2: bool = True,
+    diagnose: bool = False,
 ) -> dict[str, Any]:
-    answer_keys = parse_answer_key_pdf(key_pdf_path, set_code, paper_code)
+    answer_keys = parse_answer_key_pdf(key_pdf_path, set_code, paper_code, diagnose=diagnose)
     doc = fitz.open(str(pdf_path))
+    if diagnose:
+        print(
+            f"[DIAG] {paper_id}: pages={len(doc)}, key_main={len(answer_keys['main'])}, key_eng={len(answer_keys['english'])}"
+        )
 
     crop_dir = CROPS_BASE / paper_id
     crop_dir.mkdir(parents=True, exist_ok=True)
@@ -319,13 +340,15 @@ def extract_and_crop_paper(
                 }
 
         for l in lines:
-            if l["y0"] < 42 or l["y0"] > p_height - 42:
+            if l["y0"] < 24 or l["y0"] > p_height - 32:
                 continue
             if l["is_hindi"]:
                 continue
             if l["x0"] > 85:
                 continue
-            m = q_marker_re.match(l["en"])
+            # Strip inline running page-header prefix if merged on same baseline (e.g. "( 3 ) P-I/A 5. ...")
+            cleaned_en = re.sub(r"^(?:\(\s*\d+\s*\)\s*)?(?:P-[I]{1,2}/[A-Z]\s*)+", "", l["en"]).strip()
+            m = q_marker_re.match(cleaned_en)
             if not m:
                 continue
             qno = int(m.group(1))
@@ -450,6 +473,18 @@ def extract_and_crop_paper(
             }
         )
 
+    if diagnose:
+        found_qnos = sorted(q["questionNumber"] for q in questions)
+        missing = [n for n in range(1, 151) if n not in set(found_qnos)]
+        print(
+            f"[DIAG] {paper_id}: raw_anchors={len(anchors)}, filtered={len(filtered_anchors)}, "
+            f"extracted={len(questions)}, missing_count={len(missing)}, missing_sample={missing[:25]}"
+        )
+        # Show first 3 pages' detected sections and sample text
+        for p_i in range(min(3, len(doc))):
+            txt = " ".join(doc[p_i].get_text("text").split())[:140]
+            print(f"  [p{p_i}] {txt}")
+
     doc.close()
 
     pack = {
@@ -505,6 +540,7 @@ def main() -> int:
         + os.environ.get("NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET", "paperforge"),
         help="Public Supabase Storage bucket base URL",
     )
+    parser.add_argument("--diagnose", action="store_true", help="Print parser diagnostics (key counts, anchor counts, missing Qs)")
     args = parser.parse_args()
 
     result = extract_and_crop_paper(
@@ -517,6 +553,7 @@ def main() -> int:
         paper_id=args.paper_id,
         title=args.title,
         cdn_base=args.cdn_base,
+        diagnose=args.diagnose,
     )
     print(json.dumps(result, indent=2))
     return 0

@@ -11,15 +11,32 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Loader2,
   MinusCircle,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
+import MathRenderer from '../ui/MathRenderer';
 import type {
   AttemptAnalysisSummary,
   CompetitiveAttempt,
   MistakeTag,
   QuestionAnalysisItem,
 } from '@paperforge/competitive';
+
+interface StructuredAiExplanation {
+  summary: string;
+  steps: string[];
+  whyOthersWrong: string[];
+  takeaway: string;
+}
+
+const OPTION_KEY_TO_NUM: Record<string, string> = {
+  A: '1',
+  B: '2',
+  C: '3',
+  D: '4',
+};
 
 interface AttemptDetailApiResponse {
   success?: boolean;
@@ -132,6 +149,14 @@ export function QuestionAnalysis({ attemptId }: QuestionAnalysisProps) {
   const [savingNote, setSavingNote] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Per-question AI explanation cache
+  const [aiExplanations, setAiExplanations] = useState<
+    Record<
+      string,
+      { status: 'loading' | 'ready' | 'error'; data?: StructuredAiExplanation; error?: string }
+    >
+  >({});
 
   useEffect(() => {
     let active = true;
@@ -246,6 +271,63 @@ export function QuestionAnalysis({ attemptId }: QuestionAnalysisProps) {
       setSaveFeedback(null);
       setSaveError(null);
     }
+  }, [activeItem?.questionId]);
+
+  useEffect(() => {
+    if (!activeItem) return;
+    const qid = activeItem.questionId;
+    if (aiExplanations[qid]?.status === 'ready' || aiExplanations[qid]?.status === 'loading') {
+      return;
+    }
+
+    let cancelled = false;
+    setAiExplanations((prev) => ({ ...prev, [qid]: { status: 'loading' } }));
+
+    fetch('/api/competitive/explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        questionId: qid,
+        stem: activeItem.stem,
+        options: activeItem.options,
+        correctOption: activeItem.correctOption,
+        selectedOption: activeItem.selectedOption,
+        subjectName: activeItem.subjectName,
+        chapterName: activeItem.chapterName,
+        sourceCitation: activeItem.sourceCitation,
+      }),
+    })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => ({}))) as {
+          success?: boolean;
+          data?: StructuredAiExplanation;
+          error?: string;
+        };
+        if (!res.ok || !json.data) {
+          throw new Error(json.error || 'Could not generate AI explanation.');
+        }
+        if (!cancelled) {
+          setAiExplanations((prev) => ({
+            ...prev,
+            [qid]: { status: 'ready', data: json.data },
+          }));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAiExplanations((prev) => ({
+            ...prev,
+            [qid]: {
+              status: 'error',
+              error: err instanceof Error ? err.message : 'Unable to generate AI explanation.',
+            },
+          }));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeItem?.questionId]);
 
   const goToRelativeQuestion = useCallback(
@@ -765,81 +847,181 @@ export function QuestionAnalysis({ attemptId }: QuestionAnalysisProps) {
                 </div>
               </div>
 
-              {/* Stem & Options */}
+              {/* Stem & Options (Official CBSE Screenshot + Clean 1–4 Summary) */}
               <div className="p-5 sm:p-6 space-y-5">
-                <div className="text-[15px] leading-relaxed text-[#111827] whitespace-pre-line">
-                  {activeItem.stem}
-                </div>
+                {activeItem.diagramUrl ? (
+                  <>
+                    <div className="rounded-xl border border-[#E5E2DA] bg-[#FFFFFF] p-3">
+                      <a
+                        href={activeItem.diagramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={activeItem.diagramUrl}
+                          alt={`Official CBSE Question ${activeItem.position}`}
+                          className="w-full h-auto max-h-[380px] object-contain mx-auto rounded"
+                        />
+                      </a>
+                    </div>
 
-                {activeItem.diagramUrl && (
-                  <div className="border border-[#e5e7eb] rounded-md p-3 bg-[#fafaf8]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activeItem.diagramUrl}
-                      alt={`Diagram for Question ${activeItem.position}`}
-                      className="max-h-72 w-auto object-contain mx-auto"
-                    />
-                  </div>
+                    <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl border border-[#E5E2DA] bg-[#F7F6F2] text-sm">
+                      <span>
+                        Your Answer:{' '}
+                        <strong
+                          className={
+                            activeItem.outcome === 'CORRECT'
+                              ? 'text-[#15803D]'
+                              : activeItem.outcome === 'INCORRECT'
+                              ? 'text-[#DC2626]'
+                              : 'text-[#52525B]'
+                          }
+                        >
+                          {activeItem.selectedOption
+                            ? `Option (${OPTION_KEY_TO_NUM[activeItem.selectedOption] ?? activeItem.selectedOption})`
+                            : 'Not answered'}
+                        </strong>
+                      </span>
+                      <span className="text-[#A1A1AA]">·</span>
+                      <span>
+                        Official CBSE Key:{' '}
+                        <strong className="text-[#15803D]">
+                          Option ({OPTION_KEY_TO_NUM[activeItem.correctOption] ?? activeItem.correctOption})
+                        </strong>
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-[15px] leading-relaxed text-[#18181B]">
+                      <MathRenderer content={activeItem.stem} />
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {activeItem.options.map((opt, idx) => {
+                        const isCorrectOpt = opt.key === activeItem.correctOption;
+                        const isSelectedOpt = opt.key === activeItem.selectedOption;
+
+                        let cardClass = 'border-[#E5E2DA] bg-[#FFFFFF] text-[#18181B]';
+                        if (isCorrectOpt) {
+                          cardClass = 'border-[#86EFAC] bg-[#F0FDF4] text-[#14532D]';
+                        } else if (isSelectedOpt && !isCorrectOpt) {
+                          cardClass = 'border-[#FCA5A5] bg-[#FEF2F2] text-[#7F1D1D]';
+                        }
+
+                        return (
+                          <div
+                            key={opt.key}
+                            className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 text-sm ${cardClass}`}
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-current/20 text-xs font-semibold flex-shrink-0 tabular-nums">
+                                {idx + 1}
+                              </span>
+                              <span className="leading-relaxed">
+                                <MathRenderer content={opt.text} inline />
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-shrink-0 text-xs font-medium">
+                              {isSelectedOpt && isCorrectOpt && (
+                                <span className="px-2 py-0.5 rounded bg-[#15803D] text-white">
+                                  Your Choice · Correct
+                                </span>
+                              )}
+                              {isSelectedOpt && !isCorrectOpt && (
+                                <span className="px-2 py-0.5 rounded bg-[#DC2626] text-white">
+                                  Your Choice
+                                </span>
+                              )}
+                              {!isSelectedOpt && isCorrectOpt && (
+                                <span className="px-2 py-0.5 rounded bg-[#15803D] text-white">
+                                  Correct Answer
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
 
-                <div className="space-y-2.5">
-                  {activeItem.options.map((opt) => {
-                    const isCorrectOpt = opt.key === activeItem.correctOption;
-                    const isSelectedOpt = opt.key === activeItem.selectedOption;
-
-                    let cardClass = 'border-[#e5e7eb] bg-[#ffffff] text-[#111827]';
-                    if (isCorrectOpt) {
-                      cardClass = 'border-[#a7f3d0] bg-[#ecfdf5] text-[#065f46]';
-                    } else if (isSelectedOpt && !isCorrectOpt) {
-                      cardClass = 'border-[#fecdd3] bg-[#fff1f2] text-[#9f1239]';
-                    }
-
-                    return (
-                      <div
-                        key={opt.key}
-                        className={`p-3.5 rounded-md border flex items-start justify-between gap-3 text-sm ${cardClass}`}
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-current/20 text-xs font-semibold flex-shrink-0">
-                            {opt.key}
+                {/* Detailed AI Explanation (KaTeX-rendered, clean spacing) */}
+                {(() => {
+                  const aiState = aiExplanations[activeItem.questionId];
+                  return (
+                    <div className="p-4 sm:p-5 rounded-xl bg-[#F8FFFE] border border-[#CCFBF1] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#0F766E]">
+                          <Sparkles size={13} />
+                          AI Detailed Explanation
+                        </span>
+                        {activeItem.sourceCitation && (
+                          <span className="text-[11px] text-[#71717A]">
+                            {activeItem.sourceCitation}
                           </span>
-                          <span className="leading-relaxed">{opt.text}</span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 flex-shrink-0 text-xs font-medium">
-                          {isSelectedOpt && isCorrectOpt && (
-                            <span className="px-2 py-0.5 rounded bg-[#047857] text-white">
-                              Your Choice · Correct
-                            </span>
-                          )}
-                          {isSelectedOpt && !isCorrectOpt && (
-                            <span className="px-2 py-0.5 rounded bg-[#be123c] text-white">
-                              Your Choice
-                            </span>
-                          )}
-                          {!isSelectedOpt && isCorrectOpt && (
-                            <span className="px-2 py-0.5 rounded bg-[#047857] text-white">
-                              Correct Answer
-                            </span>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    );
-                  })}
-                </div>
 
-                {/* Explanation */}
-                <div className="p-4 rounded-md bg-[#fafaf8] border border-[#e5e7eb] space-y-1.5">
-                  <p className="text-xs font-semibold text-[#111827]">Explanation</p>
-                  <p className="text-sm text-[#374151] leading-relaxed whitespace-pre-line">
-                    {activeItem.explanation}
-                  </p>
-                  {activeItem.sourceCitation && (
-                    <p className="pt-1 text-xs text-[#6b7280]">
-                      Source: {activeItem.sourceCitation}
-                    </p>
-                  )}
-                </div>
+                      {!aiState || aiState.status === 'loading' ? (
+                        <div className="flex items-center gap-2 text-xs text-[#52525B] py-1">
+                          <Loader2 size={14} className="animate-spin text-[#0F766E]" />
+                          <span>Generating step-by-step explanation...</span>
+                        </div>
+                      ) : aiState.status === 'ready' && aiState.data ? (
+                        <div className="space-y-3 text-sm text-[#18181B] leading-relaxed">
+                          <div className="font-medium">
+                            <MathRenderer content={aiState.data.summary} />
+                          </div>
+
+                          {aiState.data.steps.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="text-xs font-semibold text-[#52525B]">
+                                Step-by-Step Breakdown
+                              </p>
+                              <ul className="list-disc pl-5 space-y-1.5">
+                                {aiState.data.steps.map((step, i) => (
+                                  <li key={i}>
+                                    <MathRenderer content={step} inline />
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {aiState.data.whyOthersWrong.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="text-xs font-semibold text-[#52525B]">
+                                Why Other Options Are Incorrect
+                              </p>
+                              <ul className="list-disc pl-5 space-y-1 text-[#3F3F46]">
+                                {aiState.data.whyOthersWrong.map((w, i) => (
+                                  <li key={i}>
+                                    <MathRenderer content={w} inline />
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {aiState.data.takeaway && (
+                            <div className="px-3 py-2 rounded-r-lg border-l-3 border-[#0F766E] bg-[#F0FDFA] text-xs text-[#115E59]">
+                              <strong>Exam Takeaway: </strong>
+                              <MathRenderer content={aiState.data.takeaway} inline />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 text-sm text-[#374151] leading-relaxed">
+                          <MathRenderer content={activeItem.explanation} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* 1-Click Mistake / Outcome Tagging & Personal Note */}

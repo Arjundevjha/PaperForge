@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight } from 'lucide-react';
 import type {
   CompetitiveAttempt,
   CompetitiveAttemptResponse,
@@ -13,7 +13,6 @@ import type {
   CtetPaper2Stream,
   CtetPaperCode,
   McqOptionKey,
-  MistakeTag,
 } from '@paperforge/competitive';
 
 type DrillQuestion = Omit<CompetitiveQuestion, 'correctOption' | 'content'> & {
@@ -38,16 +37,7 @@ type PracticeMode = 'INSTANT' | 'TIMED_CBT';
 type DifficultyFilter = 'ALL' | CompetitiveDifficulty;
 type StreamFilter = 'ALL' | CtetPaper2Stream;
 
-const MISTAKE_TAGS: Array<{ key: MistakeTag; label: string }> = [
-  { key: 'CONCEPT_GAP', label: 'Concept Gap' },
-  { key: 'SILLY_MISTAKE', label: 'Silly Mistake' },
-  { key: 'TIME_PRESSURE', label: 'Time Pressure' },
-  { key: 'MISREAD_QUESTION', label: 'Misread Question' },
-  { key: 'GUESSED_RIGHT', label: 'Guessed Right' },
-  { key: 'SURE_SHOT', label: 'Sure Shot' },
-];
-
-const QUESTION_COUNTS = [10, 15, 20, 30] as const;
+const QUESTION_COUNTS = [5, 10, 15, 20] as const;
 
 export function TopicalPractice() {
   const router = useRouter();
@@ -74,17 +64,15 @@ export function TopicalPractice() {
   const [subjectId, setSubjectId] = useState<string>(initialSubject);
   const [chapterId, setChapterId] = useState<string>(initialChapter);
   const [difficulty, setDifficulty] = useState<DifficultyFilter>('ALL');
-  const [questionCount, setQuestionCount] = useState<number>(15);
+  const [questionCount, setQuestionCount] = useState<number>(10);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('INSTANT');
   const [starting, setStarting] = useState(false);
 
-  // Active Instant Feedback drill state
+  // Active Practice Round state
   const [drill, setDrill] = useState<ActiveDrillState | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [pendingOption, setPendingOption] = useState<McqOptionKey | null>(null);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [savingOption, setSavingOption] = useState(false);
-  const [savingTag, setSavingTag] = useState<MistakeTag | null>(null);
   const [finishing, setFinishing] = useState(false);
   const questionShownAtRef = useRef<number>(Date.now());
 
@@ -272,15 +260,32 @@ export function TopicalPractice() {
     }
   };
 
-  const handleSelectOption = async (optionKey: McqOptionKey) => {
+  const handleSelectOption = async (optionKey: McqOptionKey | null) => {
     if (!drill || savingOption) return;
     const currentResponse = drill.responses[currentIndex];
     const currentQuestion = drill.questions.find((q) => q.id === currentResponse?.questionId);
-    if (!currentResponse || !currentQuestion || currentResponse.selectedOption !== null) return;
+    if (!currentResponse || !currentQuestion) return;
 
     setSavingOption(true);
     setErrorMsg(null);
     const elapsedMs = Math.min(3_600_000, Math.max(1000, Date.now() - questionShownAtRef.current));
+
+    // Optimistic update so 1-4 keypad feels instant during a practice round
+    setDrill((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        responses: prev.responses.map((r) =>
+          r.questionId === currentQuestion.id
+            ? {
+                ...r,
+                selectedOption: optionKey,
+                paletteState: optionKey ? 'ANSWERED' : 'NOT_ANSWERED',
+              }
+            : r,
+        ),
+      };
+    });
 
     try {
       const patchRes = await fetch(
@@ -290,7 +295,7 @@ export function TopicalPractice() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             selectedOption: optionKey,
-            paletteState: 'ANSWERED',
+            paletteState: optionKey ? 'ANSWERED' : 'NOT_ANSWERED',
             timeSpentMsDelta: elapsedMs,
             visitCountDelta: 1,
           }),
@@ -300,67 +305,11 @@ export function TopicalPractice() {
         const errJson = (await patchRes.json()) as { error?: string };
         throw new Error(errJson.error || 'Failed to save answer.');
       }
-
-      // Refresh attempt bundle so server reveals correctOption & explanation for this answered item.
-      const getRes = await fetch(`/api/competitive/attempts/${drill.attempt.id}`, {
-        cache: 'no-store',
-      });
-      const getJson = (await getRes.json()) as {
-        data?: ActiveDrillState;
-        error?: string;
-      };
-      if (!getRes.ok || !getJson.data) {
-        throw new Error(getJson.error || 'Failed to load explanation.');
-      }
-
-      setDrill(getJson.data);
+      questionShownAtRef.current = Date.now();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not record response.');
     } finally {
       setSavingOption(false);
-    }
-  };
-
-  const handleToggleMistakeTag = async (tag: MistakeTag) => {
-    if (!drill || savingTag) return;
-    const currentResponse = drill.responses[currentIndex];
-    if (!currentResponse) return;
-
-    const nextTag: MistakeTag | null = currentResponse.mistakeTag === tag ? null : tag;
-    setSavingTag(tag);
-    setErrorMsg(null);
-
-    try {
-      const res = await fetch(
-        `/api/competitive/attempts/${drill.attempt.id}/responses/${currentResponse.questionId}`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mistakeTag: nextTag }),
-        },
-      );
-      const json = (await res.json()) as {
-        data?: CompetitiveAttemptResponse;
-        error?: string;
-      };
-      if (!res.ok || !json.data) {
-        throw new Error(json.error || 'Failed to save mistake tag.');
-      }
-
-      const updatedResponse = json.data;
-      setDrill((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          responses: prev.responses.map((r) =>
-            r.questionId === updatedResponse.questionId ? updatedResponse : r,
-          ),
-        };
-      });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update mistake tag.');
-    } finally {
-      setSavingTag(null);
     }
   };
 
@@ -388,11 +337,10 @@ export function TopicalPractice() {
     if (!drill) return;
     if (index < 0 || index >= drill.responses.length) return;
     setCurrentIndex(index);
-    setPendingOption(null);
     questionShownAtRef.current = Date.now();
   };
 
-  // --- ACTIVE INSTANT FEEDBACK DRILL VIEW ---
+  // --- ACTIVE PRACTICE ROUND VIEW (Marked at end of round with AI explanations) ---
   if (drill) {
     const total = drill.responses.length;
     const currentResponse = drill.responses[currentIndex];
@@ -401,17 +349,7 @@ export function TopicalPractice() {
     );
 
     const answeredCount = drill.responses.filter((r) => r.selectedOption !== null).length;
-    const correctCount = drill.responses.filter((r) => {
-      if (!r.selectedOption) return false;
-      const q = drill.questions.find((item) => item.id === r.questionId);
-      return q?.correctOption ? r.selectedOption === q.correctOption : r.isCorrect === true;
-    }).length;
-
-    const isAnswered = currentResponse?.selectedOption !== null;
-    const isCorrect =
-      isAnswered &&
-      currentQuestion?.correctOption !== undefined &&
-      currentResponse.selectedOption === currentQuestion.correctOption;
+    const currentSelection = currentResponse?.selectedOption ?? null;
 
     const localized =
       language === 'hi' && currentQuestion?.content.hi
@@ -420,25 +358,24 @@ export function TopicalPractice() {
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#e5e7eb]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E2DA]">
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight text-[#111827]">
+            <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">
               {drill.attempt.title}
             </h1>
-            <p className="text-xs text-[#4b5563] tabular-nums">
-              Question {currentIndex + 1} of {total} · {answeredCount} answered · {correctCount}{' '}
-              correct
+            <p className="text-xs text-[#52525B] tabular-nums">
+              Question {currentIndex + 1} of {total} · {answeredCount} of {total} answered · Marked at end of round
             </p>
           </div>
 
           <div className="flex items-center gap-2.5">
             {currentQuestion?.content.hi && (
-              <div className="inline-flex rounded-md border border-[#e5e7eb] bg-[#ffffff] p-0.5 text-xs">
+              <div className="inline-flex rounded-md border border-[#E5E2DA] bg-[#FFFFFF] p-0.5 text-xs">
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
                   className={`px-2.5 py-1 rounded font-medium ${
-                    language === 'en' ? 'bg-[#111827] text-white' : 'text-[#4b5563]'
+                    language === 'en' ? 'bg-[#0F766E] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   EN
@@ -447,7 +384,7 @@ export function TopicalPractice() {
                   type="button"
                   onClick={() => setLanguage('hi')}
                   className={`px-2.5 py-1 rounded font-medium ${
-                    language === 'hi' ? 'bg-[#111827] text-white' : 'text-[#4b5563]'
+                    language === 'hi' ? 'bg-[#0F766E] text-white' : 'text-[#52525B]'
                   }`}
                 >
                   हिन्दी
@@ -459,9 +396,9 @@ export function TopicalPractice() {
               type="button"
               disabled={finishing}
               onClick={handleFinishDrill}
-              className="px-4 py-2 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-xs sm:text-sm font-medium text-white transition-colors disabled:opacity-50"
+              className="px-4 py-2 min-h-[40px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-xs sm:text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
-              {finishing ? 'Submitting...' : 'Finish & View Analysis'}
+              {finishing ? 'Marking Round...' : 'Finish & Mark Round'}
             </button>
           </div>
         </div>
@@ -524,136 +461,81 @@ export function TopicalPractice() {
               )}
             </div>
 
-            <div className="space-y-2.5" role="radiogroup" aria-label="Answer options">
-              {localized.options.map((opt, idx) => {
-                const isSelected = isAnswered
-                  ? currentResponse.selectedOption === opt.key
-                  : pendingOption === opt.key;
-                const isRightOption =
-                  isAnswered && currentQuestion.correctOption === opt.key;
-                const isWrongSelected = isAnswered && isSelected && !isRightOption;
-
-                let optionStyle =
-                  'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]';
-                if (!isAnswered && isSelected) {
-                  optionStyle = 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B] ring-1 ring-[#0F766E]';
-                } else if (isRightOption) {
-                  optionStyle = 'border-[#15803D] bg-[#F0FDF4] text-[#14532D]';
-                } else if (isWrongSelected) {
-                  optionStyle = 'border-[#DC2626] bg-[#FEF2F2] text-[#7F1D1D]';
-                } else if (isAnswered) {
-                  optionStyle = 'border-[#E5E2DA] bg-[#F7F6F2] text-[#71717A]';
-                }
-
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    disabled={isAnswered || savingOption}
-                    onClick={() => setPendingOption(opt.key)}
-                    className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border text-sm transition-colors flex items-start gap-3 disabled:cursor-default ${optionStyle}`}
-                  >
-                    <span className="font-mono text-xs font-semibold mt-0.5 flex-shrink-0 text-[#52525B]">
-                      ({idx + 1})
-                    </span>
-                    <span className="flex-1 leading-relaxed">{opt.text}</span>
-                    {isRightOption && (
-                      <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0 text-[#15803D]" />
-                    )}
-                    {isWrongSelected && (
-                      <XCircle size={16} className="mt-0.5 flex-shrink-0 text-[#DC2626]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {!isAnswered && (
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <p className="text-xs text-[#71717A]">
-                  {pendingOption ? 'Option selected — tap Submit Answer to mark.' : 'Tap an option above to answer.'}
+            {currentQuestion.diagramUrl ? (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-[#52525B]">
+                  Select your answer (matches options 1–4 in the paper above):
                 </p>
-                <button
-                  type="button"
-                  disabled={!pendingOption || savingOption}
-                  onClick={() => {
-                    if (pendingOption) {
-                      const chosen = pendingOption;
-                      setPendingOption(null);
-                      void handleSelectOption(chosen);
-                    }
-                  }}
-                  className="px-4 py-2.5 min-h-[44px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-sm font-semibold text-white transition-colors disabled:opacity-40"
-                >
-                  {savingOption ? 'Marking...' : 'Submit Answer'}
-                </button>
-              </div>
-            )}
-
-            {/* Instant Feedback Panel */}
-            {isAnswered && (
-              <div className="pt-5 border-t border-[#e5e7eb] space-y-5">
                 <div
-                  className={`px-4 py-3 rounded-md border text-sm font-medium flex items-center gap-2 ${
-                    isCorrect
-                      ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]'
-                      : 'bg-[#fff1f2] border-[#fecdd3] text-[#9f1239]'
-                  }`}
+                  className="grid grid-cols-4 gap-2.5 sm:gap-3"
+                  role="radiogroup"
+                  aria-label="Answer options 1 to 4"
                 >
-                  {isCorrect ? (
-                    <>
-                      <CheckCircle2 size={16} />
-                      <span>Correct answer ({currentQuestion.correctOption}).</span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle size={16} />
-                      <span>
-                        Incorrect. You selected {currentResponse.selectedOption}; the correct
-                        option is {currentQuestion.correctOption}.
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {localized.explanation && (
-                  <div className="space-y-1.5">
-                    <h2 className="text-xs font-semibold text-[#111827]">Explanation</h2>
-                    <p className="text-sm text-[#374151] leading-relaxed max-w-[68ch] whitespace-pre-line">
-                      {localized.explanation}
-                    </p>
-                  </div>
-                )}
-
-                <div className="space-y-2 pt-2">
-                  <p className="text-xs font-medium text-[#4b5563]">
-                    Quick Mistake Tag (optional)
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {MISTAKE_TAGS.map((item) => {
-                      const active = currentResponse.mistakeTag === item.key;
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          disabled={savingTag !== null}
-                          onClick={() => handleToggleMistakeTag(item.key)}
-                          className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8]'
-                              : 'border-[#d1d5db] bg-[#ffffff] text-[#374151] hover:bg-[#f9fafb]'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {(['A', 'B', 'C', 'D'] as const).map((optKey, idx) => {
+                    const isSelected = currentSelection === optKey;
+                    return (
+                      <button
+                        key={optKey}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        disabled={savingOption}
+                        onClick={() => void handleSelectOption(optKey)}
+                        className={`min-h-[56px] rounded-xl border-2 text-lg font-bold tabular-nums transition-colors flex items-center justify-center ${
+                          isSelected
+                            ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                            : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#0F766E] hover:bg-[#F0FDFA] text-[#18181B]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            ) : (
+              <div className="space-y-2.5" role="radiogroup" aria-label="Answer options">
+                {localized.options.map((opt, idx) => {
+                  const isSelected = currentSelection === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      disabled={savingOption}
+                      onClick={() => void handleSelectOption(opt.key)}
+                      className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border text-sm transition-colors flex items-start gap-3 ${
+                        isSelected
+                          ? 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B] ring-1 ring-[#0F766E]'
+                          : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]'
+                      }`}
+                    >
+                      <span className="font-mono text-xs font-semibold mt-0.5 flex-shrink-0 text-[#52525B]">
+                        ({idx + 1})
+                      </span>
+                      <span className="flex-1 leading-relaxed">{opt.text}</span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                disabled={!currentSelection || savingOption}
+                onClick={() => void handleSelectOption(null)}
+                className="px-3 py-2 rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-xs font-medium text-[#52525B] disabled:opacity-40"
+              >
+                Clear Choice
+              </button>
+              <span className="text-xs text-[#71717A]">
+                {currentSelection
+                  ? `Saved Option (${['A', 'B', 'C', 'D'].indexOf(currentSelection) + 1})`
+                  : 'Select an option or skip to next'}
+              </span>
+            </div>
           </article>
         )}
 
@@ -661,20 +543,15 @@ export function TopicalPractice() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             {drill.responses.map((resp, idx) => {
-              const q = drill.questions.find((item) => item.id === resp.questionId);
               const answered = resp.selectedOption !== null;
-              const right =
-                answered && q?.correctOption ? resp.selectedOption === q.correctOption : false;
               const isCurrent = idx === currentIndex;
 
-              let btnClass = 'border-[#d1d5db] bg-[#ffffff] text-[#4b5563]';
-              if (answered && right) {
-                btnClass = 'border-[#a7f3d0] bg-[#ecfdf5] text-[#047857]';
-              } else if (answered && !right) {
-                btnClass = 'border-[#fecdd3] bg-[#fff1f2] text-[#be123c]';
+              let btnClass = 'border-[#E5E2DA] bg-[#FFFFFF] text-[#52525B]';
+              if (answered) {
+                btnClass = 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E] font-semibold';
               }
               if (isCurrent) {
-                btnClass += ' ring-2 ring-[#1d4ed8] ring-offset-1 font-semibold';
+                btnClass += ' ring-2 ring-[#0F766E] ring-offset-1 font-semibold';
               }
 
               return (
@@ -682,7 +559,7 @@ export function TopicalPractice() {
                   key={resp.id}
                   type="button"
                   onClick={() => goToQuestion(idx)}
-                  className={`h-8 w-8 rounded text-xs tabular-nums border transition-colors ${btnClass}`}
+                  className={`h-9 w-9 rounded-lg text-xs tabular-nums border transition-colors ${btnClass}`}
                 >
                   {idx + 1}
                 </button>
@@ -695,7 +572,7 @@ export function TopicalPractice() {
               type="button"
               disabled={currentIndex === 0}
               onClick={() => goToQuestion(currentIndex - 1)}
-              className="px-3.5 py-2 rounded-md border border-[#d1d5db] bg-[#ffffff] hover:bg-[#f9fafb] text-xs font-medium text-[#111827] disabled:opacity-40"
+              className="px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-xs font-medium text-[#18181B] disabled:opacity-40"
             >
               Previous
             </button>
@@ -703,7 +580,7 @@ export function TopicalPractice() {
               <button
                 type="button"
                 onClick={() => goToQuestion(currentIndex + 1)}
-                className="px-3.5 py-2 rounded-md bg-[#111827] hover:bg-[#1f2937] text-xs font-medium text-white"
+                className="px-4 py-2.5 min-h-[42px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-xs font-semibold text-white"
               >
                 Next Question
               </button>
@@ -712,9 +589,9 @@ export function TopicalPractice() {
                 type="button"
                 disabled={finishing}
                 onClick={handleFinishDrill}
-                className="px-3.5 py-2 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-xs font-medium text-white disabled:opacity-50"
+                className="px-4 py-2.5 min-h-[42px] rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-xs font-semibold text-white disabled:opacity-50"
               >
-                {finishing ? 'Submitting...' : 'Finish & View Analysis'}
+                {finishing ? 'Marking Round...' : 'Finish & Mark Round'}
               </button>
             )}
           </div>
@@ -784,28 +661,28 @@ export function TopicalPractice() {
           {/* Mode Selector */}
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-[#111827]">Practice Mode</label>
-            <div className="grid grid-cols-2 rounded-md border border-[#e5e7eb] bg-[#fafaf8] p-1">
+            <div className="grid grid-cols-2 rounded-md border border-[#E5E2DA] bg-[#F7F6F2] p-1">
               <button
                 type="button"
                 onClick={() => setPracticeMode('INSTANT')}
                 className={`py-2 text-xs font-medium rounded transition-colors ${
                   practiceMode === 'INSTANT'
-                    ? 'bg-[#ffffff] text-[#111827] border border-[#e5e7eb]'
-                    : 'text-[#4b5563] hover:text-[#111827]'
+                    ? 'bg-[#FFFFFF] text-[#0F766E] border border-[#E5E2DA] font-semibold'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
-                Instant Feedback
+                Practice Round
               </button>
               <button
                 type="button"
                 onClick={() => setPracticeMode('TIMED_CBT')}
                 className={`py-2 text-xs font-medium rounded transition-colors ${
                   practiceMode === 'TIMED_CBT'
-                    ? 'bg-[#ffffff] text-[#111827] border border-[#e5e7eb]'
-                    : 'text-[#4b5563] hover:text-[#111827]'
+                    ? 'bg-[#FFFFFF] text-[#0F766E] border border-[#E5E2DA] font-semibold'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
-                Timed Topical CBT
+                Timed Sectional CBT
               </button>
             </div>
           </div>
@@ -936,17 +813,17 @@ export function TopicalPractice() {
           </div>
         </div>
 
-        <div className="pt-4 border-t border-[#e5e7eb] flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-[#6b7280]">
+        <div className="pt-4 border-t border-[#E5E2DA] flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[#52525B]">
             {practiceMode === 'INSTANT'
-              ? 'Answers, explanations, and mistake tags appear immediately after each question.'
+              ? `Complete a ${questionCount}-question round first, then get full marking + AI explanations.`
               : `Timed CBT mode allocates ${Math.max(10, questionCount)} minutes with full exam palette.`}
           </p>
 
           <div className="flex items-center gap-2.5">
             <Link
               href="/india/ctet"
-              className="px-4 py-2 rounded-md border border-[#d1d5db] bg-[#ffffff] hover:bg-[#f9fafb] text-sm font-medium text-[#111827] transition-colors"
+              className="px-4 py-2 rounded-lg border border-[#E5E2DA] bg-[#FFFFFF] hover:bg-[#F7F6F2] text-sm font-medium text-[#18181B] transition-colors"
             >
               Back to Hub
             </Link>
@@ -954,13 +831,13 @@ export function TopicalPractice() {
               type="button"
               disabled={starting || loadingSyllabus}
               onClick={handleStartPractice}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#1d4ed8] hover:bg-[#1e40af] text-sm font-medium text-white transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
               <span>
                 {starting
                   ? 'Preparing...'
                   : practiceMode === 'INSTANT'
-                  ? 'Start Instant Drill'
+                  ? `Start ${questionCount}-Q Round`
                   : 'Start Timed CBT'}
               </span>
               <ArrowRight size={15} />
