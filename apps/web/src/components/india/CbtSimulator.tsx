@@ -1108,48 +1108,82 @@ export function CbtSimulator({ attemptId }: CbtSimulatorProps) {
                   )}
                 </div>
 
-                {/* 4 Accessible Thumb-Friendly Option Cards */}
-                <div
-                  role="radiogroup"
-                  aria-label={`Options for Question ${activeResponse.position}`}
-                  className="space-y-2.5 pt-1"
-                >
-                  {localized.options.map((opt, idx) => {
-                    const isSelected = activeResponse.selectedOption === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        disabled={submitting}
-                        onClick={() => handleSelectOption(opt.key)}
-                        className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border transition-colors flex items-start gap-3 focus:outline-none focus:ring-2 focus:ring-[#0F766E] focus:ring-offset-1 ${
-                          isSelected
-                            ? 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B]'
-                            : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                {/* Answer Selector: Clean 1-4 OMR Keypad when CBSE screenshot is shown, full cards for text-only questions */}
+                {activeQuestion.diagramUrl ? (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-xs font-medium text-[#52525B]">
+                      Select your answer (matches options 1–4 in the paper above):
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-label={`Options for Question ${activeResponse.position}`}
+                      className="grid grid-cols-4 gap-2.5 sm:gap-3"
+                    >
+                      {(['A', 'B', 'C', 'D'] as const).map((optKey, idx) => {
+                        const isSelected = activeResponse.selectedOption === optKey;
+                        return (
+                          <button
+                            key={optKey}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            disabled={submitting}
+                            onClick={() => handleSelectOption(optKey)}
+                            className={`min-h-[56px] rounded-xl border-2 text-lg font-bold tabular-nums transition-colors flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[#0F766E] focus:ring-offset-1 ${
+                              isSelected
+                                ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                                : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#0F766E] hover:bg-[#F0FDFA] text-[#18181B]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    role="radiogroup"
+                    aria-label={`Options for Question ${activeResponse.position}`}
+                    className="space-y-2.5 pt-1"
+                  >
+                    {localized.options.map((opt, idx) => {
+                      const isSelected = activeResponse.selectedOption === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          disabled={submitting}
+                          onClick={() => handleSelectOption(opt.key)}
+                          className={`w-full text-left px-4 py-3.5 min-h-[52px] rounded-xl border transition-colors flex items-start gap-3 focus:outline-none focus:ring-2 focus:ring-[#0F766E] focus:ring-offset-1 ${
                             isSelected
-                              ? 'border-[#0F766E] bg-[#0F766E] text-white'
-                              : 'border-[#A1A1AA] bg-[#FFFFFF]'
+                              ? 'border-[#0F766E] bg-[#F0FDFA] text-[#18181B]'
+                              : 'border-[#E5E2DA] bg-[#FFFFFF] hover:border-[#A1A1AA] hover:bg-[#FAF9F5] text-[#18181B]'
                           }`}
                         >
-                          {isSelected && <Check size={12} strokeWidth={3} />}
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-[#52525B] mt-0.5 shrink-0">
-                          ({idx + 1})
-                        </span>
-                        <span className="flex-1 text-sm sm:text-[15px] leading-relaxed">
-                          <QuestionText text={opt.text} inline />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span
+                            aria-hidden="true"
+                            className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                                : 'border-[#A1A1AA] bg-[#FFFFFF]'
+                            }`}
+                          >
+                            {isSelected && <Check size={12} strokeWidth={3} />}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-[#52525B] mt-0.5 shrink-0">
+                            ({idx + 1})
+                          </span>
+                          <span className="flex-1 text-sm sm:text-[15px] leading-relaxed">
+                            <QuestionText text={opt.text} inline />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
