@@ -584,7 +584,7 @@ HTML_TEMPLATE = """<!doctype html>
     const state = {
       tab: 'practice', // 'practice' | 'grid'
       stage: 'setup',  // 'setup' | 'active' | 'results'
-      packIdx: 0,
+      paperCode: 'PAPER_1', // 'PAPER_1' | 'PAPER_2'
       subject: 'ALL',
       roundSize: 10,
       roundOffset: 0,
@@ -595,6 +595,13 @@ HTML_TEMPLATE = """<!doctype html>
       finishedAt: 0,
       aiExplanations: {}, // qid -> { status: 'loading'|'ready'|'error', data?, error? }
     };
+
+    // Pool all questions across cycles by Paper 1 vs Paper 2
+    const POOLED_BY_PAPER = { PAPER_1: [], PAPER_2: [] };
+    PACKS.forEach(p => {
+      const target = p.paperCode === 'PAPER_2' ? POOLED_BY_PAPER.PAPER_2 : POOLED_BY_PAPER.PAPER_1;
+      p.questions.forEach(q => target.push({ ...q, paperTitle: p.title, cycle: p.cycle }));
+    });
 
     const appRoot = document.getElementById('appRoot');
     const lightbox = document.getElementById('lightbox');
@@ -655,10 +662,9 @@ HTML_TEMPLATE = """<!doctype html>
     }
 
     function getPool() {
-      const pack = PACKS[state.packIdx];
-      if (!pack) return [];
-      if (state.subject === 'ALL') return pack.questions;
-      return pack.questions.filter(q => q.subjectId === state.subject);
+      const allForPaper = POOLED_BY_PAPER[state.paperCode] || [];
+      if (state.subject === 'ALL') return allForPaper;
+      return allForPaper.filter(q => q.subjectId === state.subject);
     }
 
     function startRound(offsetOverride = null) {
@@ -768,20 +774,16 @@ HTML_TEMPLATE = """<!doctype html>
     }
 
     function renderSetup() {
-      const pack = PACKS[state.packIdx];
+      const allForPaper = POOLED_BY_PAPER[state.paperCode] || [];
       const counts = {};
-      pack.questions.forEach(q => { counts[q.subjectId] = (counts[q.subjectId] || 0) + 1; });
+      allForPaper.forEach(q => { counts[q.subjectId] = (counts[q.subjectId] || 0) + 1; });
       const pool = getPool();
       const totalRounds = Math.max(1, Math.ceil(pool.length / state.roundSize));
       const currentRoundNum = Math.min(totalRounds, Math.floor(state.roundOffset / state.roundSize) + 1);
 
-      const paperOpts = PACKS.map((p, idx) =>
-        `<option value="${idx}" ${idx === state.packIdx ? 'selected' : ''}>${escapeHtml(p.title)} (${p.totalQuestions} Qs · Set ${escapeHtml(p.setCode)})</option>`
-      ).join('');
-
-      const subjOpts = `<option value="ALL" ${state.subject === 'ALL' ? 'selected' : ''}>All Subjects (${pack.questions.length} Qs)</option>` +
+      const subjOpts = `<option value="ALL" ${state.subject === 'ALL' ? 'selected' : ''}>All Subjects (${allForPaper.length} Qs)</option>` +
         Object.entries(counts).map(([sid, cnt]) => {
-          const sample = pack.questions.find(q => q.subjectId === sid);
+          const sample = allForPaper.find(q => q.subjectId === sid);
           return `<option value="${sid}" ${state.subject === sid ? 'selected' : ''}>${escapeHtml(sample.subjectLabel)} (${cnt} Qs)</option>`;
         }).join('');
 
@@ -794,11 +796,14 @@ HTML_TEMPLATE = """<!doctype html>
       appRoot.innerHTML = `
         <div class="card">
           <h1>Start a Practice Round</h1>
-          <p class="subtitle">Practice a focused round of authentic CBSE CTET questions using a clean 1–4 keypad, then mark the whole round at once with detailed AI explanations.</p>
+          <p class="subtitle">Choose Paper 1 or Paper 2, pick a subject and round size, answer with the 1–4 keypad, and get marked with detailed AI explanations at the end of the round.</p>
           <div class="form-grid">
             <div class="field">
-              <label for="setupPaper">Official CBSE Paper</label>
-              <select id="setupPaper">${paperOpts}</select>
+              <label>Paper</label>
+              <div class="size-row" style="grid-template-columns: repeat(2, 1fr);">
+                <button type="button" class="size-btn ${state.paperCode === 'PAPER_1' ? 'active' : ''}" data-paper="PAPER_1">Paper 1 (${POOLED_BY_PAPER.PAPER_1.length} Qs)</button>
+                <button type="button" class="size-btn ${state.paperCode === 'PAPER_2' ? 'active' : ''}" data-paper="PAPER_2">Paper 2 (${POOLED_BY_PAPER.PAPER_2.length} Qs)</button>
+              </div>
             </div>
             <div class="field">
               <label for="setupSubject">Subject Filter</label>
@@ -822,12 +827,14 @@ HTML_TEMPLATE = """<!doctype html>
         </div>
       `;
 
-      document.getElementById('setupPaper').onchange = (e) => {
-        state.packIdx = Number(e.target.value);
-        state.subject = 'ALL';
-        state.roundOffset = 0;
-        render();
-      };
+      appRoot.querySelectorAll('[data-paper]').forEach(btn => {
+        btn.onclick = () => {
+          state.paperCode = btn.dataset.paper;
+          state.subject = 'ALL';
+          state.roundOffset = 0;
+          render();
+        };
+      });
       document.getElementById('setupSubject').onchange = (e) => {
         state.subject = e.target.value;
         state.roundOffset = 0;
@@ -837,7 +844,7 @@ HTML_TEMPLATE = """<!doctype html>
         state.roundOffset = Number(e.target.value);
         render();
       };
-      appRoot.querySelectorAll('.size-btn').forEach(btn => {
+      appRoot.querySelectorAll('.size-btn[data-sz]').forEach(btn => {
         btn.onclick = () => {
           state.roundSize = Number(btn.dataset.sz);
           state.roundOffset = 0;
@@ -1019,14 +1026,11 @@ HTML_TEMPLATE = """<!doctype html>
     }
 
     function renderGrid() {
-      const pack = PACKS[state.packIdx];
-      const paperOpts = PACKS.map((p, idx) =>
-        `<option value="${idx}" ${idx === state.packIdx ? 'selected' : ''}>${escapeHtml(p.title)} (${p.totalQuestions} Qs · Set ${escapeHtml(p.setCode)})</option>`
-      ).join('');
-      const cards = pack.questions.map(q => `
+      const qs = getPool();
+      const cards = qs.map(q => `
         <div class="qa-card">
           <div class="qa-head">
-            <span>Q.${q.qno} · ${escapeHtml(q.subjectLabel)}</span>
+            <span>${escapeHtml(q.cycle)} · Q.${q.qno} · ${escapeHtml(q.subjectLabel)}</span>
             <span class="qa-key">Key: (${KEY_TO_NUM[q.correctOption] || q.correctOption})</span>
           </div>
           <div class="qa-img-box" data-zoom="${q.localCrop || ''}">
@@ -1038,16 +1042,22 @@ HTML_TEMPLATE = """<!doctype html>
       appRoot.innerHTML = `
         <div class="card" style="margin-bottom:14px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-            <strong>Crop Quality Inspection Grid</strong>
-            <select id="gridPaper" style="max-width:420px;">${paperOpts}</select>
+            <strong>Crop Quality Inspection Grid (${qs.length} Qs)</strong>
+            <div class="seg">
+              <button type="button" class="${state.paperCode === 'PAPER_1' ? 'active' : ''}" data-grid-paper="PAPER_1">Paper 1 (${POOLED_BY_PAPER.PAPER_1.length})</button>
+              <button type="button" class="${state.paperCode === 'PAPER_2' ? 'active' : ''}" data-grid-paper="PAPER_2">Paper 2 (${POOLED_BY_PAPER.PAPER_2.length})</button>
+            </div>
           </div>
         </div>
         <div class="qa-grid">${cards}</div>
       `;
-      document.getElementById('gridPaper').onchange = (e) => {
-        state.packIdx = Number(e.target.value);
-        render();
-      };
+      appRoot.querySelectorAll('[data-grid-paper]').forEach(btn => {
+        btn.onclick = () => {
+          state.paperCode = btn.dataset.gridPaper;
+          state.subject = 'ALL';
+          render();
+        };
+      });
       appRoot.querySelectorAll('.qa-img-box').forEach(box => {
         if (box.dataset.zoom) box.onclick = () => openZoom(box.dataset.zoom);
       });
