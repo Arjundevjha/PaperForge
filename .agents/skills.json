@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "path": "~/dotfiles/skills/library",
+      "include_only": [
+        "nextjs-developer",
+        "react-expert",
+        "typescript-pro",
+        "vercel-react-best-practices",
+        "vercel-cli",
+        "vercel-functions",
+        "vercel-deployment-hygiene",
+        "deployments-cicd",
+        "env-vars",
+        "supabase",
+        "supabase-postgres-best-practices",
+        "postgres-pro",
+        "deslop-ui-principles",
+        "impeccable",
+        "frontend-design",
+        "shadcn-ui",
+        "mobile-touch-and-navigation",
+        "web-design-guidelines",
+        "katex-markdown-math-sanitization",
+        "fallow-dead-code",
+        "playwright-expert",
+        "paper_processing",
+        "gdrive-images-to-pdf-doc"
+      ]
+    }
+  ]
+}
