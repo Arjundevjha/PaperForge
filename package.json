@@ -37,7 +37,7 @@
     "pdf-pipeline"
   ],
   "author": "PaperForge Team",
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
     "drizzle-orm": "^0.45.2",

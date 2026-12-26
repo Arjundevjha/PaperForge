@@ -1,4 +1,7 @@
 # PaperForge 📝⚡
+
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 ### Singapore-Cambridge GCE A-Level Question Bank & Worksheet Foundry
 
 PaperForge is an automated question-bank indexing and worksheet-compilation platform built for Singapore Junior College tuition centers, teachers, and students. It ingests official examination papers across 16 Singapore Junior Colleges, segments individual question stems, pairs each question with its official step-by-step marking scheme, classifies items against official **SEAB (Singapore Examinations and Assessment Board)** syllabi, and generates verified practice worksheets in authentic Cambridge A4 print typography.
